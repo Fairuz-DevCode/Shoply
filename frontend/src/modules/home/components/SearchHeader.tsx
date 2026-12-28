@@ -2,6 +2,8 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../../../shared/context/CartContext';
+import { useWishlist } from '../../../shared/context/WishlistContext';
+import { useRouter } from 'expo-router';
 import {
   BORDER_RADIUS,
   COLORS,
@@ -14,6 +16,7 @@ interface SearchHeaderProps {
   searchQuery: string;
   onSearchChange: (text: string) => void;
   onCartPress?: () => void;
+  onWishlistPress?: () => void;
   placeholder?: string;
 }
 
@@ -21,9 +24,13 @@ export const SearchHeader: React.FC<SearchHeaderProps> = ({
   searchQuery,
   onSearchChange,
   onCartPress,
+  onWishlistPress,
   placeholder = 'Cari produk di Shoply...',
 }) => {
+  const router = useRouter();
   const { totalItemsCount } = useCart();
+  const { wishlistIds } = useWishlist();
+  const handleWishlist = onWishlistPress || (() => router.push('/wishlist' as any));
 
   return (
     <View style={styles.header}>
@@ -50,6 +57,26 @@ export const SearchHeader: React.FC<SearchHeaderProps> = ({
             </Pressable>
           ) : null}
         </View>
+
+        <Pressable
+          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+          onPress={handleWishlist}
+          accessibilityRole="button"
+          accessibilityLabel={
+            wishlistIds.length > 0
+              ? `Buka wishlist, ${wishlistIds.length} produk disimpan`
+              : 'Buka wishlist'
+          }
+        >
+          <Ionicons name="heart-outline" size={23} color={COLORS.textLight} />
+          {wishlistIds.length > 0 ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {wishlistIds.length > 99 ? '99+' : wishlistIds.length}
+              </Text>
+            </View>
+          ) : null}
+        </Pressable>
 
         {onCartPress ? (
           <Pressable
