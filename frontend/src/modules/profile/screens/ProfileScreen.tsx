@@ -1,180 +1,212 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  Image,
-  TouchableOpacity,
-  ScrollView,
-  Alert,
-  StyleSheet,
-} from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../../shared/context/AuthContext';
 import { useCart } from '../../../shared/context/CartContext';
-import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
+import { useWishlist } from '../../../shared/context/WishlistContext';
+import { AppHeader, Button, StatusBadge } from '../../../shared/components';
+import { confirmAction } from '../../orders/utils/orderHelpers';
+import {
+  BORDER_RADIUS,
+  COLORS,
+  SPACING,
+  TOUCH_TARGET,
+  TYPOGRAPHY,
+} from '../../../shared/theme/colors';
+
+const ORDER_SHORTCUTS: {
+  label: string;
+  tab: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { label: 'Belum Bayar', tab: 'Belum Bayar', icon: 'wallet-outline' },
+  { label: 'Dikemas', tab: 'Dikemas', icon: 'cube-outline' },
+  { label: 'Dikirim', tab: 'Dikirim', icon: 'car-outline' },
+  { label: 'Selesai', tab: 'Selesai', icon: 'checkmark-circle-outline' },
+];
 
 export const ProfileScreen = () => {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { totalItemsCount } = useCart();
+  const { wishlistIds } = useWishlist();
 
-  const cartBadgeCount = totalItemsCount;
-  const chatBadgeCount = 3;
+  const handleLogout = () => {
+    confirmAction(
+      'Keluar dari Akun',
+      'Sesi Anda di perangkat ini akan diakhiri.',
+      'Keluar dari Akun',
+      async () => {
+        await logout();
+        router.replace('/(auth)/login');
+      },
+      true
+    );
+  };
+
+  const quickLinks: {
+    id: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    title: string;
+    subtitle: string;
+    onPress: () => void;
+  }[] = [
+    {
+      id: 'orders',
+      icon: 'receipt-outline',
+      title: 'Pesanan Saya',
+      subtitle: 'Lihat riwayat dan status pesanan',
+      onPress: () => router.push('/orders'),
+    },
+    {
+      id: 'wishlist',
+      icon: 'heart-outline',
+      title: 'Wishlist Saya',
+      subtitle: `${wishlistIds.length} produk disimpan`,
+      onPress: () => router.push('/wishlist' as any),
+    },
+    {
+      id: 'addresses',
+      icon: 'location-outline',
+      title: 'Alamat Pengiriman',
+      subtitle: 'Kelola alamat pengiriman Anda',
+      onPress: () => router.push('/settings?section=addresses' as any),
+    },
+    {
+      id: 'edit-profile',
+      icon: 'person-outline',
+      title: 'Edit Profil',
+      subtitle: 'Perbarui nama, email, dan nomor telepon',
+      onPress: () => router.push('/settings?section=profile' as any),
+    },
+  ];
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar style="light" />
+      <AppHeader
+        title="Profil Saya"
+        rightActions={[
+          {
+            icon: 'cart-outline',
+            accessibilityLabel: 'Buka keranjang belanja',
+            badgeCount: totalItemsCount,
+            onPress: () => router.push('/cart'),
+          },
+          {
+            icon: 'settings-outline',
+            accessibilityLabel: 'Buka pengaturan akun',
+            onPress: () => router.push('/settings'),
+          },
+        ]}
+      />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Profile Red Header Card */}
-        <View style={styles.topHeader}>
-          {/* Action Icons Row: Gear, Cart, Message */}
-          <View style={styles.headerIconsRow}>
-            <TouchableOpacity style={styles.headerIconBtn} onPress={() => router.push('/settings')}>
-              <Ionicons name="settings-outline" size={22} color="#FFFFFF" />
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.headerIconBtn} onPress={() => router.push('/cart')}>
-              <Ionicons name="cart-outline" size={24} color="#FFFFFF" />
-              {totalItemsCount > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{totalItemsCount}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.headerIconBtn} onPress={() => Alert.alert('Pesan', 'Membuka pesan')}>
-              <Ionicons name="chatbubble-ellipses-outline" size={23} color="#FFFFFF" />
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{chatBadgeCount}</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-
-          {/* User Profile Details Row */}
-          <View style={styles.userRow}>
-            <Image
-              source={{
-                uri:
-                  user?.avatarUrl ||
-                  'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=200&auto=format&fit=crop',
-              }}
-              style={styles.avatar}
-            />
-
-            <View style={styles.userInfo}>
-              <View style={styles.userNameRow}>
-                <Text style={styles.userName}>{user?.name || 'f41ruzzz'}</Text>
-                <TouchableOpacity style={styles.silverBadge} activeOpacity={0.8}>
-                  <Text style={styles.silverBadgeText}>Silver ›</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.followRow}>
-                <Text style={styles.followText}>0 Mengikuti</Text>
-                <Text style={styles.followText}>0 Pengikut</Text>
-              </View>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* User Identity Card */}
+        <View style={styles.profileCard}>
+          <Image
+            source={{
+              uri:
+                user?.avatarUrl ||
+                'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=200&auto=format&fit=crop',
+            }}
+            style={styles.avatar}
+          />
+          <View style={styles.userInfo}>
+            <View style={styles.nameRow}>
+              <Text style={styles.userName} numberOfLines={1}>
+                {user?.name || 'Pengguna Shoply'}
+              </Text>
+              <StatusBadge label={user?.role || 'Customer'} variant="info" />
             </View>
-          </View>
-
-          {/* VIP+ Extra Discount Banner Card */}
-          <TouchableOpacity
-            style={styles.vipBanner}
-            activeOpacity={0.9}
-            onPress={() => Alert.alert('VIP Member', 'Diskon 20% otomatis digunakan saat checkout!')}
-          >
-            <View style={styles.vipTag}>
-              <Text style={styles.vipTagText}>VIP+</Text>
-            </View>
-            <Text style={styles.vipDesc} numberOfLines={1}>
-              Dapatkan Extra Diskon 20% Setiap Hari
+            <Text style={styles.userEmail} numberOfLines={1}>
+              {user?.email || '-'}
             </Text>
-            <Ionicons name="chevron-forward" size={16} color="#B78103" />
-          </TouchableOpacity>
+            {user?.phone ? (
+              <Text style={styles.userPhone}>{user.phone}</Text>
+            ) : null}
+          </View>
         </View>
 
-        {/* Pesanan Saya Section */}
-        <View style={styles.orderCard}>
-          <View style={styles.orderHeader}>
-            <Text style={styles.orderTitle}>Pesanan Saya</Text>
-            <TouchableOpacity
-              style={styles.orderHistoryBtn}
-              onPress={() => router.push({ pathname: '/orders', params: { tab: 'Semua' } })}
+        {/* Order Status Shortcuts */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle} accessibilityRole="header">
+              Pesanan Saya
+            </Text>
+            <Pressable
+              onPress={() => router.push('/orders')}
+              accessibilityRole="button"
+              accessibilityLabel="Lihat semua pesanan"
+              style={({ pressed }) => [styles.seeAllBtn, pressed && styles.pressed]}
             >
-              <Text style={styles.orderHistoryText}>Lihat Riwayat Pesanan</Text>
-              <Ionicons name="chevron-forward" size={14} color="#757575" />
-            </TouchableOpacity>
+              <Text style={styles.seeAllText}>Lihat Semua</Text>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.primary} />
+            </Pressable>
           </View>
 
-          {/* 4 Order Quick Action Buttons */}
-          <View style={styles.orderActionsRow}>
-            <TouchableOpacity
-              style={styles.actionItem}
-              onPress={() => router.push({ pathname: '/orders', params: { tab: 'Belum Bayar' } })}
-            >
-              <Ionicons name="wallet-outline" size={28} color="#333333" />
-              <Text style={styles.actionText}>Belum Bayar</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.actionItem}
-              onPress={() => router.push({ pathname: '/orders', params: { tab: 'Dikemas' } })}
-            >
-              <Ionicons name="cube-outline" size={28} color="#333333" />
-              <Text style={styles.actionText}>Dikemas</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.actionItem}
-              onPress={() => router.push({ pathname: '/orders', params: { tab: 'Dikirim' } })}
-            >
-              <Ionicons name="bus-outline" size={28} color="#333333" />
-              <Text style={styles.actionText}>Dikirim</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.actionItem}
-              onPress={() => router.push({ pathname: '/orders', params: { tab: 'Selesai' } })}
-            >
-              <View style={{ position: 'relative' }}>
-                <Ionicons name="star-outline" size={28} color="#333333" />
-                <View style={styles.reviewBadge}>
-                  <Text style={styles.reviewBadgeText}>2</Text>
+          <View style={styles.shortcutsGrid}>
+            {ORDER_SHORTCUTS.map((item) => (
+              <Pressable
+                key={item.tab}
+                onPress={() => router.push(`/orders?tab=${encodeURIComponent(item.tab)}` as any)}
+                accessibilityRole="button"
+                accessibilityLabel={`Lihat pesanan ${item.label}`}
+                style={({ pressed }) => [styles.shortcutItem, pressed && styles.pressed]}
+              >
+                <View style={styles.shortcutIconCircle}>
+                  <Ionicons name={item.icon} size={22} color={COLORS.primary} />
                 </View>
-              </View>
-              <Text style={styles.actionText}>Beri Penilaian</Text>
-            </TouchableOpacity>
+                <Text style={styles.shortcutLabel} numberOfLines={1}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            ))}
           </View>
         </View>
 
-        {/* Extra Services List Card */}
-        <View style={styles.servicesCard}>
-          <TouchableOpacity style={styles.serviceRow} activeOpacity={0.7}>
-            <View style={styles.serviceLeft}>
-              <Ionicons name="phone-portrait-outline" size={22} color="#00BFA5" />
-              <Text style={styles.serviceLabel}>Pulsa, Tagihan & Tiket</Text>
-            </View>
-            <View style={styles.serviceRight}>
-              <Text style={styles.servicePromo}>Diskon Rp125RB</Text>
-              <Ionicons name="chevron-forward" size={16} color="#9E9E9E" />
-            </View>
-          </TouchableOpacity>
+        {/* Account Quick Links */}
+        <View style={styles.card}>
+          <Text style={[styles.cardTitle, styles.menuSectionTitle]} accessibilityRole="header">
+            Menu Akun
+          </Text>
+          {quickLinks.map((link, index) => (
+            <React.Fragment key={link.id}>
+              <Pressable
+                onPress={link.onPress}
+                accessibilityRole="button"
+                accessibilityLabel={`${link.title}, ${link.subtitle}`}
+                style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}
+              >
+                <View style={styles.menuIconBox}>
+                  <Ionicons name={link.icon} size={20} color={COLORS.primary} />
+                </View>
+                <View style={styles.menuTextCol}>
+                  <Text style={styles.menuTitle}>{link.title}</Text>
+                  <Text style={styles.menuSubtitle}>{link.subtitle}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+              </Pressable>
+              {index < quickLinks.length - 1 ? <View style={styles.divider} /> : null}
+            </React.Fragment>
+          ))}
+        </View>
 
-          <View style={styles.divider} />
-
-          <TouchableOpacity style={styles.serviceRow} activeOpacity={0.7}>
-            <View style={styles.serviceLeft}>
-              <Ionicons name="fast-food-outline" size={22} color={COLORS.primary} />
-              <Text style={styles.serviceLabel}>Food & Snack</Text>
-            </View>
-            <View style={styles.serviceRight}>
-              <Text style={styles.servicePromo}>Gratis Ongkir</Text>
-              <Ionicons name="chevron-forward" size={16} color="#9E9E9E" />
-            </View>
-          </TouchableOpacity>
+        {/* Logout */}
+        <View style={styles.logoutWrapper}>
+          <Button
+            title="Keluar dari Akun"
+            variant="outline"
+            leftIcon="log-out-outline"
+            fullWidth
+            onPress={handleLogout}
+          />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -187,218 +219,147 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   scrollContent: {
-    paddingBottom: 32,
+    padding: SPACING.md,
+    paddingBottom: SPACING.xl,
+    maxWidth: 640,
+    width: '100%',
+    alignSelf: 'center',
   },
-  topHeader: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 16,
-  },
-  headerIconsRow: {
+  profileCard: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 8,
-  },
-  headerIconBtn: {
-    position: 'relative',
-    padding: 4,
-  },
-  badge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    minWidth: 16,
-    height: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 3,
+    backgroundColor: COLORS.surface,
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
     borderWidth: 1,
-    borderColor: COLORS.primary,
-  },
-  badgeText: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: COLORS.primary,
-  },
-  userRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
+    borderColor: COLORS.borderLight,
+    gap: SPACING.md,
   },
   avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.8)',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: COLORS.surfaceSubtle,
   },
   userInfo: {
-    marginLeft: 14,
     flex: 1,
   },
-  userNameRow: {
+  nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: SPACING.sm,
+    flexWrap: 'wrap',
   },
   userName: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: COLORS.textLight,
-    marginRight: 8,
-  },
-  silverBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
-  },
-  silverBadgeText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: COLORS.textLight,
-  },
-  followRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  followText: {
-    fontSize: 11,
-    color: 'rgba(255, 255, 255, 0.85)',
-    marginRight: 12,
-  },
-  vipBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFEAA7',
-    borderRadius: BORDER_RADIUS.sm,
-    padding: 10,
-  },
-  vipTag: {
-    backgroundColor: '#B78103',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  vipTagText: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#FFFFFF',
-  },
-  vipDesc: {
-    flex: 1,
-    fontSize: 11,
-    fontWeight: 'bold',
-    color: '#8C6200',
-  },
-  orderCard: {
-    backgroundColor: COLORS.surface,
-    marginHorizontal: 12,
-    marginTop: 10,
-    borderRadius: BORDER_RADIUS.md,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#F0F0F0',
-  },
-  orderHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
-  },
-  orderTitle: {
-    fontSize: 14,
-    fontWeight: 'bold',
+    ...TYPOGRAPHY.title,
     color: COLORS.textPrimary,
   },
-  orderHistoryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  orderHistoryText: {
-    fontSize: 12,
+  userEmail: {
+    ...TYPOGRAPHY.bodySmall,
     color: COLORS.textSecondary,
-    marginRight: 4,
+    marginTop: 2,
   },
-  orderActionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 4,
+  userPhone: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textMuted,
+    marginTop: 2,
+    ...TYPOGRAPHY.tabularNums,
   },
-  actionItem: {
-    alignItems: 'center',
-  },
-  actionText: {
-    fontSize: 11,
-    color: COLORS.textPrimary,
-    fontWeight: '500',
-    marginTop: 4,
-  },
-  reviewBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -4,
-    backgroundColor: COLORS.primary,
-    borderRadius: 7,
-    minWidth: 14,
-    height: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 2,
-  },
-  reviewBadgeText: {
-    fontSize: 8,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  servicesCard: {
+  card: {
     backgroundColor: COLORS.surface,
-    marginHorizontal: 12,
-    marginTop: 10,
     borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
     borderWidth: 1,
-    borderColor: '#F0F0F0',
-    overflow: 'hidden',
+    borderColor: COLORS.borderLight,
   },
-  serviceRow: {
+  cardHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 14,
-  },
-  serviceLeft: {
-    flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: SPACING.md,
   },
-  serviceLabel: {
-    fontSize: 12,
-    fontWeight: '600',
+  cardTitle: {
+    ...TYPOGRAPHY.subtitle,
     color: COLORS.textPrimary,
-    marginLeft: 12,
   },
-  serviceRight: {
+  menuSectionTitle: {
+    marginBottom: SPACING.sm,
+  },
+  seeAllBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: TOUCH_TARGET.minSize,
+    paddingHorizontal: SPACING.xs,
   },
-  servicePromo: {
-    fontSize: 11,
+  seeAllText: {
+    ...TYPOGRAPHY.bodySmall,
     fontWeight: '600',
     color: COLORS.primary,
-    marginRight: 4,
+  },
+  shortcutsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: SPACING.xs,
+  },
+  shortcutItem: {
+    flex: 1,
+    alignItems: 'center',
+    minHeight: TOUCH_TARGET.minSize,
+    paddingVertical: SPACING.xs,
+  },
+  shortcutIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  shortcutLabel: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textPrimary,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 56,
+    paddingVertical: SPACING.sm,
+    gap: SPACING.sm + 4,
+  },
+  menuIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: BORDER_RADIUS.sm,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuTextCol: {
+    flex: 1,
+  },
+  menuTitle: {
+    ...TYPOGRAPHY.bodySmall,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  menuSubtitle: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textSecondary,
+    marginTop: 2,
   },
   divider: {
     height: 1,
-    backgroundColor: '#F0F0F0',
-    marginHorizontal: 14,
+    backgroundColor: COLORS.borderLight,
+  },
+  logoutWrapper: {
+    marginTop: SPACING.xs,
+  },
+  pressed: {
+    opacity: 0.75,
   },
 });

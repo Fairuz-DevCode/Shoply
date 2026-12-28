@@ -10,6 +10,11 @@ interface AuthContextType {
   isHydrating: boolean;
   login: (email: string, pass: string) => Promise<{ success: boolean; message?: string }>;
   register: (name: string, email: string, pass: string) => Promise<{ success: boolean; message?: string }>;
+  updateProfile: (payload: {
+    name: string;
+    email: string;
+    phone?: string;
+  }) => Promise<{ success: boolean; message?: string }>;
   logout: () => Promise<void>;
 }
 
@@ -22,6 +27,7 @@ const mapUserPayload = (rawUser: any): User => ({
   id: String(rawUser.id),
   name: rawUser.name,
   email: rawUser.email,
+  phone: rawUser.phone || undefined,
   avatarUrl: rawUser.avatar_url || rawUser.avatarUrl || DEFAULT_AVATAR_URL,
   role: rawUser.role || 'Customer',
 });
@@ -157,6 +163,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const updateProfile = async (payload: {
+    name: string;
+    email: string;
+    phone?: string;
+  }): Promise<{ success: boolean; message?: string }> => {
+    if (!token) {
+      return { success: false, message: 'Sesi tidak aktif. Silakan masuk kembali.' };
+    }
+    try {
+      const response = await apiFetch<any>(
+        '/auth/me',
+        {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        },
+        token
+      );
+      const rawUser = response?.data?.user ?? response?.data ?? response?.user ?? response;
+      const updatedUser = rawUser?.id
+        ? mapUserPayload(rawUser)
+        : {
+            ...(user as User),
+            name: payload.name,
+            email: payload.email,
+            phone: payload.phone,
+          };
+      await persistSession(token, updatedUser);
+      return { success: true };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Gagal memperbarui profil. Silakan coba lagi.',
+      };
+    }
+  };
+
   const logout = async () => {
     if (token) {
       try {
@@ -177,6 +219,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isHydrating,
         login,
         register,
+        updateProfile,
         logout,
       }}
     >
