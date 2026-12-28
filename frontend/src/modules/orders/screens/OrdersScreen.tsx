@@ -19,7 +19,6 @@ import { ProductCard } from '../../home/components/ProductCard';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
 import { useAuth } from '../../../shared/context/AuthContext';
 import { apiFetch } from '../../../shared/services/api';
-import { getStoredOrders, getOrderStatus, markOrderAsCompleted, LocalOrderItem } from '../../../shared/services/orderStorage';
 
 const TABS = [
   'Semua',
@@ -73,31 +72,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Dikema
   const loadOrders = useCallback(async () => {
     setLoading(true);
 
-    // 1. Load local orders with silent cooldown & manual completion check
-    const localOrders: LocalOrderItem[] = getStoredOrders();
-    const formattedLocal: UnifiedOrder[] = localOrders.map((ord) => {
-      const currentStatus = getOrderStatus(ord.paidAt, ord.completedAt);
-      const firstItem = ord.items[0];
-
-      return {
-        id: ord.id,
-        orderNumber: ord.orderNumber,
-        shopName: ord.shopName || 'Shopee Mall Official',
-        isStar: true,
-        isMall: true,
-        status: currentStatus,
-        title: firstItem ? firstItem.product.name : 'Produk Pesanan',
-        variant: firstItem?.selectedColor || firstItem?.selectedSize || 'Standar',
-        qty: firstItem ? firstItem.quantity : 1,
-        price: 'Rp' + Math.round(firstItem?.product.price || 0).toLocaleString('id-ID'),
-        totalPrice: 'Rp' + Math.round(ord.totalAmount).toLocaleString('id-ID'),
-        image: firstItem?.product.imageUrl || 'https://images.unsplash.com/photo-1506521782023-6058fda68c83?q=80&w=500&auto=format&fit=crop',
-        coinNotice: 'Nilai pesanan untuk dapatkan ekstra koin cashback',
-        productId: firstItem?.product.id,
-      };
-    });
-
-    // 2. Fetch backend orders if logged in
+    // Fetch backend orders if logged in
     let backendFormatted: UnifiedOrder[] = [];
     if (token) {
       try {
@@ -109,7 +84,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Dikema
               id: String(item.id),
               backendId: item.id,
               orderNumber: item.order_number,
-              shopName: 'Shopee Official Store',
+              shopName: 'Shoply Official',
               isStar: true,
               isMall: true,
               status: item.status_label || 'Dikemas',
@@ -124,24 +99,12 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Dikema
             };
           });
         }
-      } catch (e) {
-        console.log('Error fetching backend orders:', e);
+      } catch {
+        // Handled by empty state
       }
     }
 
-    // Combine and deduplicate orders by orderNumber/id
-    const combined = [...formattedLocal, ...backendFormatted];
-    const uniqueOrders: UnifiedOrder[] = [];
-    const seen = new Set<string>();
-
-    for (const o of combined) {
-      if (!seen.has(o.orderNumber || o.id)) {
-        seen.add(o.orderNumber || o.id);
-        uniqueOrders.push(o);
-      }
-    }
-
-    setOrders(uniqueOrders);
+    setOrders(backendFormatted);
     setLoading(false);
   }, [token]);
 
@@ -158,16 +121,12 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Dikema
         {
           text: 'Ya, Diterima',
           onPress: async () => {
-            // Update in local storage
-            markOrderAsCompleted(order.id);
-            markOrderAsCompleted(order.orderNumber);
-
             // Update in backend database if backend order
             if (token && order.backendId) {
               try {
                 await apiFetch(`/orders/${order.backendId}/complete`, { method: 'POST' }, token);
-              } catch (e) {
-                console.log('Error completing order in backend:', e);
+              } catch {
+                // Ignore error here
               }
             }
 
