@@ -1,365 +1,406 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  Image,
-  FlatList,
-  Alert,
-  StyleSheet,
   ActivityIndicator,
+  FlatList,
+  Image,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { MOCK_PRODUCTS } from '../../home/data/mockHomeData';
-import { ProductCard } from '../../home/components/ProductCard';
-import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
 import { useAuth } from '../../../shared/context/AuthContext';
+import { useCart } from '../../../shared/context/CartContext';
 import { apiFetch } from '../../../shared/services/api';
-
-const TABS = [
-  'Semua',
-  'Belum Bayar',
-  'Dikemas',
-  'Dikirim',
-  'Selesai',
-  'Pengembalian',
-  'Dibatalkan',
-];
+import {
+  AppHeader,
+  Button,
+  EmptyState,
+  StatusBadge,
+  useToast,
+} from '../../../shared/components';
+import { formatRupiah } from '../../../shared/utils/currency';
+import {
+  BORDER_RADIUS,
+  COLORS,
+  SPACING,
+  TOUCH_TARGET,
+  TYPOGRAPHY,
+} from '../../../shared/theme/colors';
+import {
+  confirmAction,
+  mapOrderFromApi,
+  ORDER_TABS,
+  OrderRecord,
+} from '../utils/orderHelpers';
 
 interface OrdersScreenProps {
   initialTab?: string;
 }
 
-interface UnifiedOrder {
-  id: string;
-  orderNumber: string;
-  shopName: string;
-  isStar?: boolean;
-  isMall?: boolean;
-  status: 'Belum Bayar' | 'Dikemas' | 'Dikirim' | 'Selesai' | 'Dibatalkan' | 'Pengembalian';
-  title: string;
-  variant?: string;
-  qty: number;
-  price: string;
-  oldPrice?: string;
-  totalPrice: string;
-  image: string;
-  coinNotice?: string;
-  productId?: string;
-  backendId?: number;
-}
-
-export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Dikemas' }) => {
+export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Semua' }) => {
   const router = useRouter();
   const { token } = useAuth();
-  const [activeTab, setActiveTab] = useState<string>(
-    TABS.includes(initialTab) ? initialTab : 'Dikemas'
-  );
-  const [orders, setOrders] = useState<UnifiedOrder[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
+  const { addToCart } = useCart();
+  const { showToast } = useToast();
 
-  // Sync tab change from props if navigated dynamically
+  const validInitial = (ORDER_TABS as readonly string[]).includes(initialTab)
+    ? initialTab
+    : 'Semua';
+  const [activeTab, setActiveTab] = useState<string>(validInitial);
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [actionOrderId, setActionOrderId] = useState<string | null>(null);
+
   useEffect(() => {
-    if (initialTab && TABS.includes(initialTab)) {
+    if (initialTab && (ORDER_TABS as readonly string[]).includes(initialTab)) {
       setActiveTab(initialTab);
     }
   }, [initialTab]);
 
-  const loadOrders = useCallback(async () => {
-    setLoading(true);
-
-    // Fetch backend orders if logged in
-    let backendFormatted: UnifiedOrder[] = [];
-    if (token) {
-      try {
-        const res = await apiFetch('/orders', { method: 'GET' }, token);
-        if (res && res.data && Array.isArray(res.data)) {
-          backendFormatted = res.data.map((item: any) => {
-            const firstItem = item.items && item.items[0] ? item.items[0] : null;
-            return {
-              id: String(item.id),
-              backendId: item.id,
-              orderNumber: item.order_number,
-              shopName: 'Shoply Official',
-              isStar: true,
-              isMall: true,
-              status: item.status_label || 'Dikemas',
-              title: firstItem ? firstItem.product_name : 'Produk',
-              variant: 'Standar',
-              qty: firstItem ? firstItem.quantity : 1,
-              price: 'Rp' + Math.round(firstItem ? firstItem.unit_price : item.total_amount).toLocaleString('id-ID'),
-              totalPrice: 'Rp' + Math.round(item.total_amount).toLocaleString('id-ID'),
-              image: firstItem?.product_image || 'https://images.unsplash.com/photo-1506521782023-6058fda68c83?q=80&w=500&auto=format&fit=crop',
-              coinNotice: 'Nilai pesanan untuk dapatkan koin',
-              productId: firstItem ? String(firstItem.product_id) : undefined,
-            };
-          });
-        }
-      } catch {
-        // Handled by empty state
+  const loadOrders = useCallback(
+    async (refreshing = false) => {
+      if (!token) {
+        setOrders([]);
+        setIsLoading(false);
+        setIsRefreshing(false);
+        return;
       }
-    }
 
-    setOrders(backendFormatted);
-    setLoading(false);
-  }, [token]);
+      try {
+        if (refreshing) {
+          setIsRefreshing(true);
+        } else {
+          setIsLoading(true);
+        }
+        setErrorMessage(null);
+        const res = await apiFetch<any>('/orders', { method: 'GET' }, token);
+        const rawList = res?.data?.orders ?? res?.data ?? res?.orders ?? [];
+        if (Array.isArray(rawList)) {
+          setOrders(rawList.map(mapOrderFromApi));
+        } else {
+          setOrders([]);
+        }
+      } catch (err: any) {
+        setErrorMessage(err?.message || 'Gagal memuat daftar pesanan.');
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [token]
+  );
 
   useEffect(() => {
-    loadOrders();
+    void loadOrders();
   }, [loadOrders]);
 
-  const handleConfirmReceived = (order: UnifiedOrder) => {
-    Alert.alert(
-      'Konfirmasi Pesanan Diterima',
-      'Apakah Anda yakin telah menerima pesanan ini dengan baik? Pesanan akan dipindahkan ke tab Selesai.',
-      [
-        { text: 'Batal', style: 'cancel' },
+  const handlePayOrder = async (order: OrderRecord) => {
+    if (!token) return;
+    setActionOrderId(order.id);
+    try {
+      await apiFetch(
+        `/payments/orders/${order.id}`,
         {
-          text: 'Ya, Diterima',
-          onPress: async () => {
-            // Update in backend database if backend order
-            if (token && order.backendId) {
-              try {
-                await apiFetch(`/orders/${order.backendId}/complete`, { method: 'POST' }, token);
-              } catch {
-                // Ignore error here
-              }
-            }
-
-            // Immediately change tab to 'Selesai' and refresh
-            setActiveTab('Selesai');
-            loadOrders();
-
-            Alert.alert(
-              'Pesanan Selesai 🎉',
-              'Terima kasih telah berbelanja! Pesanan Anda telah selesai. Silakan berikan penilaian produk.'
-            );
-          },
+          method: 'POST',
+          body: JSON.stringify({ payment_method: order.paymentMethod || 'transfer' }),
         },
-      ]
+        token
+      );
+      showToast({ message: `Pembayaran ${order.orderNumber} berhasil.`, variant: 'success' });
+      await loadOrders(true);
+    } catch (err: any) {
+      showToast({
+        message: err?.message || 'Gagal memproses pembayaran.',
+        variant: 'error',
+      });
+    } finally {
+      setActionOrderId(null);
+    }
+  };
+
+  const handleCancelOrder = (order: OrderRecord) => {
+    confirmAction(
+      'Batalkan Pesanan',
+      `Pesanan ${order.orderNumber} akan dibatalkan dan stok produk akan dikembalikan.`,
+      'Batalkan Pesanan',
+      async () => {
+        if (!token) return;
+        setActionOrderId(order.id);
+        try {
+          await apiFetch(`/orders/${order.id}/cancel`, { method: 'POST' }, token);
+          showToast({ message: `Pesanan ${order.orderNumber} dibatalkan.`, variant: 'default' });
+          await loadOrders(true);
+        } catch (err: any) {
+          showToast({
+            message: err?.message || 'Gagal membatalkan pesanan.',
+            variant: 'error',
+          });
+        } finally {
+          setActionOrderId(null);
+        }
+      },
+      true
     );
   };
 
-  const filteredOrders = orders.filter((order) => {
-    if (activeTab === 'Semua') return true;
-    return order.status.toLowerCase() === activeTab.toLowerCase();
-  });
+  const handleCompleteOrder = (order: OrderRecord) => {
+    confirmAction(
+      'Konfirmasi Pesanan Diterima',
+      `Tandai pesanan ${order.orderNumber} sebagai diterima dan selesai.`,
+      'Terima Pesanan',
+      async () => {
+        if (!token) return;
+        setActionOrderId(order.id);
+        try {
+          await apiFetch(`/orders/${order.id}/complete`, { method: 'POST' }, token);
+          showToast({ message: `Pesanan ${order.orderNumber} selesai.`, variant: 'success' });
+          await loadOrders(true);
+        } catch (err: any) {
+          showToast({
+            message: err?.message || 'Gagal menyelesaikan pesanan.',
+            variant: 'error',
+          });
+        } finally {
+          setActionOrderId(null);
+        }
+      }
+    );
+  };
 
-  const renderContent = () => {
-    if (loading) {
-      return (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={styles.loadingText}>Memuat pesanan...</Text>
-        </View>
-      );
+  const handleBuyAgain = async (order: OrderRecord) => {
+    if (order.items.length === 0) return;
+    setActionOrderId(order.id);
+    try {
+      for (const item of order.items) {
+        if (!item.productId) continue;
+        await addToCart(
+          {
+            id: item.productId,
+            name: item.productName,
+            category: 'Umum',
+            price: item.unitPrice,
+            rating: 4.8,
+            reviewsCount: 0,
+            imageUrl: item.productImage,
+            description: '',
+          },
+          item.quantity
+        );
+      }
+      showToast({ message: 'Produk ditambahkan kembali ke keranjang.', variant: 'success' });
+      router.push('/cart');
+    } catch {
+      showToast({ message: 'Gagal menambahkan produk ke keranjang.', variant: 'error' });
+    } finally {
+      setActionOrderId(null);
     }
+  };
 
-    if (filteredOrders.length > 0) {
-      return (
-        <ScrollView contentContainerStyle={styles.scrollList} showsVerticalScrollIndicator={false}>
-          {filteredOrders.map((item) => (
-            <View key={item.id} style={styles.orderCard}>
-              {/* Shop Header */}
-              <View style={styles.shopHeader}>
-                <View style={styles.shopLeft}>
-                  {item.isStar && (
-                    <View style={styles.starBadge}>
-                      <Text style={styles.starBadgeText}>Star+</Text>
-                    </View>
-                  )}
-                  {item.isMall && (
-                    <View style={styles.mallBadge}>
-                      <Text style={styles.mallBadgeText}>Mall | ORI</Text>
-                    </View>
-                  )}
-                  <Text style={styles.shopName}>{item.shopName}</Text>
-                </View>
-                <Text style={styles.statusText}>{item.status}</Text>
-              </View>
+  const filteredOrders =
+    activeTab === 'Semua'
+      ? orders
+      : orders.filter((order) => order.statusLabel === activeTab);
 
-              {/* Product Info */}
-              <TouchableOpacity
-                style={styles.productRow}
-                activeOpacity={0.8}
-                onPress={() => item.productId && router.push('/product/' + item.productId)}
-              >
-                <Image source={{ uri: item.image }} style={styles.productImg} />
-                <View style={styles.productDetails}>
-                  <Text style={styles.productTitle} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  <Text style={styles.productVariant}>{item.variant} x{item.qty}</Text>
-
-                  <View style={styles.priceRow}>
-                    {item.oldPrice && <Text style={styles.oldPriceText}>{item.oldPrice}</Text>}
-                    <Text style={styles.priceText}>{item.price}</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-
-              {/* Total Row */}
-              <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>
-                  Total {item.qty} produk: <Text style={styles.totalValue}>{item.totalPrice}</Text>
-                </Text>
-              </View>
-
-              {item.coinNotice && (
-                <View style={styles.coinBanner}>
-                  <Ionicons name="sparkles" size={14} color="#FFB800" />
-                  <Text style={styles.coinText} numberOfLines={1}>
-                    {item.coinNotice}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={14} color="#9E9E9E" />
-                </View>
-              )}
-
-              {/* Action Buttons based on status */}
-              <View style={styles.actionsRow}>
-                {item.status === 'Dikemas' && (
-                  <>
-                    <TouchableOpacity
-                      style={styles.secondaryBtn}
-                      onPress={() => Alert.alert('Hubungi Penjual', 'Membuka chat dengan penjual')}
-                    >
-                      <Text style={styles.secondaryBtnText}>Hubungi Penjual</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.primaryBtn}
-                      onPress={() => Alert.alert('Rincian Pesanan', 'Pesanan sedang dipersiapkan dan dikemas oleh penjual.')}
-                    >
-                      <Text style={styles.primaryBtnText}>Rincian Pesanan</Text>
-                    </TouchableOpacity>
-                  </>
-                )}
-
-                {item.status === 'Dikirim' && (
-                  <>
-                    <TouchableOpacity
-                      style={styles.secondaryBtn}
-                      onPress={() => Alert.alert('Lacak Ekspedisi', 'Kurir sedang membawa paket menuju alamat pengiriman Anda.')}
-                    >
-                      <Text style={styles.secondaryBtnText}>Lacak Paket</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.primaryBtn}
-                      onPress={() => handleConfirmReceived(item)}
-                    >
-                      <Text style={styles.primaryBtnText}>Pesanan Diterima</Text>
-                    </TouchableOpacity>
-                  </>
-                )}
-
-                {item.status === 'Selesai' && (
-                  <>
-                    <TouchableOpacity
-                      style={styles.secondaryBtn}
-                      onPress={() => Alert.alert('Beli Lagi', 'Menambahkan produk ke keranjang')}
-                    >
-                      <Text style={styles.secondaryBtnText}>Beli Lagi</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.primaryBtn}
-                      onPress={() => Alert.alert('Beri Penilaian', 'Terima kasih atas ulasan bintang 5 Anda!')}
-                    >
-                      <Text style={styles.primaryBtnText}>Nilai</Text>
-                    </TouchableOpacity>
-                  </>
-                )}
-              </View>
-            </View>
-          ))}
-        </ScrollView>
-      );
-    }
+  const renderOrderCard = ({ item }: { item: OrderRecord }) => {
+    const firstItem = item.items[0];
+    const extraCount = Math.max(0, item.items.length - 1);
+    const isBusy = actionOrderId === item.id;
 
     return (
-      <FlatList
-        data={MOCK_PRODUCTS}
-        keyExtractor={(p) => p.id}
-        numColumns={2}
-        columnWrapperStyle={styles.columnWrapper}
-        contentContainerStyle={styles.listContent}
-        ListHeaderComponent={
-          <View style={styles.emptyContainer}>
-            <View style={styles.emptyIconBg}>
-              <Ionicons name="clipboard-outline" size={42} color="#00BFA5" />
+      <View style={styles.orderCard}>
+        <Pressable
+          onPress={() => router.push(`/orders/${item.id}` as any)}
+          accessibilityRole="button"
+          accessibilityLabel={`Lihat detail pesanan ${item.orderNumber}, status ${item.statusLabel}`}
+          style={({ pressed }) => [pressed && styles.pressed]}
+        >
+          <View style={styles.cardHeader}>
+            <View style={styles.orderNumberRow}>
+              <Ionicons name="receipt-outline" size={16} color={COLORS.primary} />
+              <Text style={styles.orderNumber}>{item.orderNumber}</Text>
             </View>
-            <Text style={styles.emptyText}>Belum ada pesanan di tab {activeTab}</Text>
-
-            {/* Recommendation Divider */}
-            <View style={styles.dividerRow}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>
-                Kamu Mungkin Juga Suka
-              </Text>
-              <View style={styles.dividerLine} />
-            </View>
+            <StatusBadge label={item.statusLabel} variant={item.badgeVariant} />
           </View>
-        }
-        renderItem={({ item }) => (
-          <ProductCard
-            product={item}
-            onPress={() => router.push('/product/' + item.id)}
-          />
-        )}
-      />
+
+          {firstItem ? (
+            <View style={styles.itemRow}>
+              <Image
+                source={{ uri: firstItem.productImage }}
+                style={styles.itemImage}
+                resizeMode="cover"
+              />
+              <View style={styles.itemInfo}>
+                <Text style={styles.itemName} numberOfLines={2}>
+                  {firstItem.productName}
+                </Text>
+                <Text style={styles.itemMeta}>
+                  {firstItem.quantity} x {formatRupiah(firstItem.unitPrice)}
+                </Text>
+                {extraCount > 0 ? (
+                  <Text style={styles.extraItemsText}>+{extraCount} produk lainnya</Text>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Total Pesanan</Text>
+            <Text style={styles.totalValue}>{formatRupiah(item.totalAmount)}</Text>
+          </View>
+        </Pressable>
+
+        <View style={styles.actionRow}>
+          {item.status === 'pending_payment' && (
+            <>
+              <Button
+                title="Batalkan Pesanan"
+                variant="outline"
+                disabled={isBusy}
+                onPress={() => handleCancelOrder(item)}
+                style={styles.actionBtn}
+              />
+              <Button
+                title="Bayar Sekarang"
+                variant="primary"
+                loading={isBusy}
+                disabled={isBusy}
+                onPress={() => void handlePayOrder(item)}
+                style={styles.actionBtn}
+              />
+            </>
+          )}
+
+          {item.status === 'dikemas' && (
+            <Button
+              title="Batalkan Pesanan"
+              variant="outline"
+              loading={isBusy}
+              disabled={isBusy}
+              onPress={() => handleCancelOrder(item)}
+              style={styles.actionBtn}
+            />
+          )}
+
+          {item.status === 'dikirim' && (
+            <Button
+              title="Pesanan Diterima"
+              variant="primary"
+              loading={isBusy}
+              disabled={isBusy}
+              onPress={() => handleCompleteOrder(item)}
+              style={styles.actionBtn}
+            />
+          )}
+
+          {(item.status === 'selesai' || item.status === 'dibatalkan') && (
+            <Button
+              title="Beli Lagi"
+              variant="secondary"
+              loading={isBusy}
+              disabled={isBusy}
+              onPress={() => void handleBuyAgain(item)}
+              style={styles.actionBtn}
+            />
+          )}
+        </View>
+      </View>
     );
   };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar style="light" />
+      <AppHeader
+        title="Pesanan Saya"
+        onBack={() => router.back()}
+        backAccessibilityLabel="Kembali ke halaman sebelumnya"
+      />
 
-      {/* Top Header */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.headerBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={22} color={COLORS.primary} />
-        </TouchableOpacity>
-
-        <Text style={styles.headerTitle}>Pesanan Saya</Text>
-
-        <View style={styles.headerRight}>
-          <TouchableOpacity style={styles.headerBtn} onPress={() => loadOrders()}>
-            <Ionicons name="refresh-outline" size={22} color={COLORS.primary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.headerBtn} onPress={() => Alert.alert('Pesan', 'Membuka chat')}>
-            <Ionicons name="chatbubble-ellipses-outline" size={22} color={COLORS.primary} />
-            <View style={styles.headerBadge}>
-              <Text style={styles.headerBadgeText}>3</Text>
-            </View>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Horizontal Tabs Bar */}
-      <View style={styles.tabsBar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>
-          {TABS.map((tab) => {
+      {/* Status Filter Tabs */}
+      <View style={styles.tabsWrapper}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabsContent}
+        >
+          {ORDER_TABS.map((tab) => {
             const isActive = activeTab === tab;
             return (
-              <TouchableOpacity
+              <Pressable
                 key={tab}
-                style={[styles.tabItem, isActive && styles.tabItemActive]}
                 onPress={() => setActiveTab(tab)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={`Filter pesanan ${tab}`}
+                style={({ pressed }) => [
+                  styles.tabItem,
+                  isActive && styles.tabItemActive,
+                  pressed && styles.pressed,
+                ]}
               >
-                <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                  {tab}
-                </Text>
-              </TouchableOpacity>
+                <Text style={[styles.tabText, isActive && styles.tabTextActive]}>{tab}</Text>
+              </Pressable>
             );
           })}
         </ScrollView>
       </View>
 
-      {/* Tab Content */}
-      {renderContent()}
+      {isLoading ? (
+        <View style={styles.centerBox}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+          <Text style={styles.loadingText}>Memuat pesanan...</Text>
+        </View>
+      ) : errorMessage ? (
+        <View style={styles.centerBox}>
+          <EmptyState
+            icon="cloud-offline-outline"
+            title="Gagal Memuat Pesanan"
+            description={errorMessage}
+            actionLabel="Coba Lagi"
+            onAction={() => void loadOrders()}
+          />
+        </View>
+      ) : (
+        <FlatList
+          data={filteredOrders}
+          keyExtractor={(item) => item.id}
+          renderItem={renderOrderCard}
+          contentContainerStyle={[
+            styles.listContent,
+            filteredOrders.length === 0 && styles.emptyListContent,
+          ]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={() => void loadOrders(true)}
+              colors={[COLORS.primary]}
+              tintColor={COLORS.primary}
+            />
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon="receipt-outline"
+              title="Belum Ada Pesanan"
+              description={
+                activeTab === 'Semua'
+                  ? 'Anda belum memiliki pesanan. Mulai belanja untuk melihat riwayat pesanan di sini.'
+                  : `Tidak ada pesanan dengan status "${activeTab}".`
+              }
+              actionLabel="Mulai Belanja"
+              onAction={() => router.replace('/(tabs)')}
+            />
+          }
+        />
+      )}
     </SafeAreaView>
   );
 };
@@ -369,58 +410,20 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  header: {
-    height: 48,
-    backgroundColor: COLORS.surface,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
-  },
-  headerBtn: {
-    padding: 4,
-    position: 'relative',
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: COLORS.textPrimary,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  headerBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    backgroundColor: COLORS.primary,
-    borderRadius: 7.5,
-    minWidth: 15,
-    height: 15,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 2,
-  },
-  headerBadgeText: {
-    fontSize: 9,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  tabsBar: {
+  tabsWrapper: {
     backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: COLORS.borderLight,
   },
   tabsContent: {
-    paddingHorizontal: 4,
+    paddingHorizontal: SPACING.sm,
+    gap: SPACING.xs,
   },
   tabItem: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    minHeight: TOUCH_TARGET.minSize,
+    paddingHorizontal: SPACING.md,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
@@ -428,230 +431,126 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.primary,
   },
   tabText: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
+    ...TYPOGRAPHY.bodySmall,
     fontWeight: '500',
+    color: COLORS.textSecondary,
   },
   tabTextActive: {
     color: COLORS.primary,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
-  scrollList: {
-    padding: 10,
-    paddingBottom: 30,
+  centerBox: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: SPACING.md,
+  },
+  loadingText: {
+    ...TYPOGRAPHY.bodySmall,
+    color: COLORS.textSecondary,
+    marginTop: SPACING.sm,
+  },
+  listContent: {
+    padding: SPACING.md,
+    paddingBottom: SPACING.xl,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   orderCard: {
     backgroundColor: COLORS.surface,
     borderRadius: BORDER_RADIUS.md,
-    padding: 14,
-    marginBottom: 10,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm + 4,
     borderWidth: 1,
-    borderColor: '#F0F0F0',
+    borderColor: COLORS.borderLight,
   },
-  shopHeader: {
+  cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
-    paddingBottom: 8,
+    paddingBottom: SPACING.sm,
+    marginBottom: SPACING.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: COLORS.borderLight,
+    gap: SPACING.sm,
   },
-  shopLeft: {
+  orderNumberRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
     flex: 1,
   },
-  starBadge: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    borderRadius: 2,
-    marginRight: 6,
-  },
-  starBadgeText: {
-    fontSize: 9,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  mallBadge: {
-    backgroundColor: '#D0011B',
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    borderRadius: 2,
-    marginRight: 6,
-  },
-  mallBadgeText: {
-    fontSize: 9,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  shopName: {
-    fontSize: 12,
-    fontWeight: 'bold',
+  orderNumber: {
+    ...TYPOGRAPHY.bodySmall,
+    fontWeight: '700',
     color: COLORS.textPrimary,
-    marginRight: 8,
+    ...TYPOGRAPHY.tabularNums,
   },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.primary,
-  },
-  productRow: {
+  itemRow: {
     flexDirection: 'row',
-    marginBottom: 10,
+    alignItems: 'center',
+    gap: SPACING.sm + 4,
+    marginBottom: SPACING.sm,
   },
-  productImg: {
+  itemImage: {
     width: 64,
     height: 64,
     borderRadius: BORDER_RADIUS.sm,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: COLORS.background,
   },
-  productDetails: {
+  itemInfo: {
     flex: 1,
-    marginLeft: 10,
-    justifyContent: 'space-between',
   },
-  productTitle: {
-    fontSize: 12,
+  itemName: {
+    ...TYPOGRAPHY.bodySmall,
+    fontWeight: '600',
     color: COLORS.textPrimary,
-    lineHeight: 16,
   },
-  productVariant: {
-    fontSize: 11,
+  itemMeta: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+    ...TYPOGRAPHY.tabularNums,
+  },
+  extraItemsText: {
+    ...TYPOGRAPHY.caption,
     color: COLORS.textMuted,
-  },
-  priceRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    alignSelf: 'flex-end',
-  },
-  oldPriceText: {
-    fontSize: 10,
-    color: COLORS.textMuted,
-    textDecorationLine: 'line-through',
-    marginRight: 6,
-  },
-  priceText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: COLORS.primary,
+    marginTop: 2,
   },
   totalRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingTop: SPACING.sm,
     borderTopWidth: 1,
-    borderTopColor: '#F0F0F0',
+    borderTopColor: COLORS.borderLight,
   },
   totalLabel: {
-    fontSize: 12,
+    ...TYPOGRAPHY.bodySmall,
     color: COLORS.textSecondary,
   },
   totalValue: {
-    fontWeight: '900',
+    ...TYPOGRAPHY.subtitle,
+    fontWeight: '800',
     color: COLORS.primary,
+    ...TYPOGRAPHY.tabularNums,
   },
-  coinBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFBEA',
-    padding: 8,
-    borderRadius: BORDER_RADIUS.sm,
-    marginVertical: 8,
-    borderWidth: 1,
-    borderColor: '#FFEBAA',
-  },
-  coinText: {
-    flex: 1,
-    fontSize: 10,
-    color: '#8C6200',
-    marginLeft: 6,
-  },
-  actionsRow: {
+  actionRow: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    gap: 8,
-    marginTop: 4,
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+    marginTop: SPACING.md,
   },
-  secondaryBtn: {
-    borderWidth: 1,
-    borderColor: '#D0D0D0',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 4,
+  actionBtn: {
+    minWidth: 130,
   },
-  secondaryBtnText: {
-    fontSize: 12,
-    color: COLORS.textPrimary,
-    fontWeight: '500',
-  },
-  primaryBtn: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 4,
-  },
-  primaryBtnText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  columnWrapper: {
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-  },
-  listContent: {
-    paddingBottom: 30,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    paddingVertical: 32,
-  },
-  emptyIconBg: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#E0F2F1',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  emptyText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-    marginBottom: 24,
-  },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-    paddingHorizontal: 16,
-    marginBottom: 8,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#E0E0E0',
-  },
-  dividerText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: COLORS.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    paddingHorizontal: 12,
-  },
-  loadingContainer: {
-    paddingVertical: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 12,
-    color: COLORS.textSecondary,
+  pressed: {
+    opacity: 0.8,
   },
 });
