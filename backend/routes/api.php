@@ -3,6 +3,7 @@
 use App\Features\Address\AddressController;
 use App\Features\Auth\AuthController;
 use App\Features\Cart\CartController;
+use App\Features\Config\ConfigController;
 use App\Features\Order\OrderController;
 use App\Features\Payment\PaymentController;
 use App\Features\Product\ProductController;
@@ -21,6 +22,9 @@ use Illuminate\Support\Facades\Route;
 | Payment  → App\Features\Payment\PaymentController
 |
 */
+
+// ─── Public Config & Feature Flags ───────────────────────────────────────────
+Route::get('/config', [ConfigController::class, 'show']);
 
 // ─── Auth (Public) ────────────────────────────────────────────────────────────
 Route::prefix('auth')->group(function () {
