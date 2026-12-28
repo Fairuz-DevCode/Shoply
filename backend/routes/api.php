@@ -6,6 +6,7 @@ use App\Features\Cart\CartController;
 use App\Features\Order\OrderController;
 use App\Features\Payment\PaymentController;
 use App\Features\Product\ProductController;
+use App\Features\Wishlist\WishlistController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -50,6 +51,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/', [AddressController::class, 'store']);
         Route::put('/{id}', [AddressController::class, 'update']);
         Route::delete('/{id}', [AddressController::class, 'destroy']);
+    });
+
+    // Wishlist
+    Route::prefix('wishlist')->group(function () {
+        Route::get('/', [WishlistController::class, 'index']);
+        Route::post('/toggle', [WishlistController::class, 'toggle']);
     });
 
     // Products (admin create/update/delete)
