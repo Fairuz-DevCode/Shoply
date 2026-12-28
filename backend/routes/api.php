@@ -1,5 +1,6 @@
 <?php
 
+use App\Features\Address\AddressController;
 use App\Features\Auth\AuthController;
 use App\Features\Cart\CartController;
 use App\Features\Order\OrderController;
@@ -40,6 +41,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('auth')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
+        Route::put('/me', [AuthController::class, 'updateMe']);
+    });
+
+    // Addresses
+    Route::prefix('addresses')->group(function () {
+        Route::get('/', [AddressController::class, 'index']);
+        Route::post('/', [AddressController::class, 'store']);
+        Route::put('/{id}', [AddressController::class, 'update']);
+        Route::delete('/{id}', [AddressController::class, 'destroy']);
     });
 
     // Products (admin create/update/delete)

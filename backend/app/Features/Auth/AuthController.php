@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
@@ -81,12 +82,41 @@ class AuthController extends Controller
         ], 'User profile fetched successfully');
     }
 
+    /**
+     * Update authenticated user profile.
+     */
+    public function updateMe(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validatedData = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'email' => [
+                'sometimes',
+                'required',
+                'string',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($user->id),
+            ],
+            'phone' => 'nullable|string|max:30',
+        ]);
+
+        $user->fill($validatedData);
+        $user->save();
+
+        return $this->sendResponse([
+            'user' => $this->formatUser($user->fresh()),
+        ], 'User profile updated successfully');
+    }
+
     private function formatUser(User $user): array
     {
         return [
             'id' => (string) $user->id,
             'name' => $user->name,
             'email' => $user->email,
+            'phone' => $user->phone,
             'role' => $user->role ?? User::ROLE_CUSTOMER,
         ];
     }
