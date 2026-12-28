@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCart } from '../../../shared/context/CartContext';
+import { formatRupiah } from '../../../shared/utils/currency';
 import { useAuth } from '../../../shared/context/AuthContext';
 import { apiFetch } from '../../../shared/services/api';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
@@ -119,7 +120,7 @@ export const CartScreen = () => {
 
           <Text style={styles.itemCategory}>{item.product.category}</Text>
           <Text style={styles.itemPrice}>
-            Rp{Math.round(item.product.price < 1000 ? item.product.price * 1000 : item.product.price).toLocaleString('id-ID')}
+            {formatRupiah(Number(item.product.price) || 0)}
           </Text>
 
           {/* Quantity Controls */}

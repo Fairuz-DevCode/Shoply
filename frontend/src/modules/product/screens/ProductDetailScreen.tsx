@@ -16,6 +16,7 @@ import { useCart } from '../../../shared/context/CartContext';
 import { MOCK_PRODUCTS } from '../../home/data/mockHomeData';
 import { Product } from '../../../types';
 import { apiFetch } from '../../../shared/services/api';
+import { formatRupiah } from '../../../shared/utils/currency';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
 
 interface ProductDetailScreenProps {
@@ -51,15 +52,11 @@ export const ProductDetailScreen: React.FC<ProductDetailScreenProps> = ({ produc
       .catch(() => {});
   }, [productId]);
 
-  const rawPrice = Number(product.price) || 0;
-  const currentPriceNum = rawPrice < 1000 ? rawPrice * 1000 : rawPrice;
-  const rawOldPrice = product.oldPrice ? Number(product.oldPrice) : null;
-  const oldPriceNum = rawOldPrice ? (rawOldPrice < 1000 ? rawOldPrice * 1000 : rawOldPrice) : null;
+  const currentPriceNum = Number(product.price) || 0;
+  const oldPriceNum = product.oldPrice ? Number(product.oldPrice) : null;
 
-  const formattedPrice = 'Rp' + Math.round(currentPriceNum).toLocaleString('id-ID');
-  const formattedOldPrice = oldPriceNum
-    ? 'Rp' + Math.round(oldPriceNum).toLocaleString('id-ID')
-    : null;
+  const formattedPrice = formatRupiah(currentPriceNum);
+  const formattedOldPrice = oldPriceNum ? formatRupiah(oldPriceNum) : null;
   const discountPercent = oldPriceNum && oldPriceNum > currentPriceNum
     ? Math.round(((oldPriceNum - currentPriceNum) / oldPriceNum) * 100)
     : 35;

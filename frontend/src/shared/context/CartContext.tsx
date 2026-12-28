@@ -1,85 +1,98 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { CartItem, Product } from '../../types';
-import { useAuth } from './AuthContext';
 import { apiFetch } from '../services/api';
+import { useAuth } from './AuthContext';
+import { ActionResult, useWishlist } from './WishlistContext';
 
 interface CartContextType {
   cartItems: CartItem[];
   isLoading: boolean;
-  addToCart: (product: Product, quantity?: number) => Promise<void>;
-  removeFromCart: (productId: string) => Promise<void>;
-  updateQuantity: (productId: string, quantity: number) => Promise<void>;
-  clearCart: () => Promise<void>;
+  lastError: string | null;
+  clearError: () => void;
+  addToCart: (product: Product, quantity?: number) => Promise<ActionResult>;
+  removeFromCart: (productId: string) => Promise<ActionResult>;
+  updateQuantity: (productId: string, quantity: number) => Promise<ActionResult>;
+  clearCart: () => Promise<ActionResult>;
   refreshCart: () => Promise<void>;
   totalAmount: number;
   totalItemsCount: number;
   wishlistIds: string[];
-  toggleWishlist: (productId: string) => void;
+  toggleWishlist: (productId: string) => Promise<ActionResult>;
   isWishlisted: (productId: string) => boolean;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+const FALLBACK_PRODUCT_IMAGE =
+  'https://images.unsplash.com/photo-1506521782023-6058fda68c83?q=80&w=500&auto=format&fit=crop';
+
+const mapBackendItems = (backendItems: any[]): CartItem[] => {
+  return backendItems.map((item: any) => {
+    const prod = item.product || {};
+    const numericPrice = Number(prod.price || 0);
+    return {
+      cartItemId: item.id !== undefined ? String(item.id) : undefined,
+      quantity: Number(item.quantity || 1),
+      product: {
+        id: String(prod.id || item.product_id),
+        name: prod.name || 'Produk',
+        category: prod.category || 'Umum',
+        price: numericPrice,
+        oldPrice:
+          prod.oldPrice || prod.old_price ? Number(prod.oldPrice || prod.old_price) : undefined,
+        imageUrl: prod.imageUrl || prod.image_url || FALLBACK_PRODUCT_IMAGE,
+        rating: Number(prod.rating || 4.8),
+        reviewsCount: Number(prod.reviewsCount || prod.reviews_count || 100),
+        badge: prod.badge,
+        description: prod.description || '',
+        isPopular: !!prod.is_popular,
+      },
+    };
+  });
+};
+
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { token } = useAuth();
+  const { wishlistIds, toggleWishlist, isWishlisted } = useWishlist();
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [wishlistIds, setWishlistIds] = useState<string[]>(['1', '4']);
+  const [lastError, setLastError] = useState<string | null>(null);
 
-  // Map API cart item response to frontend CartItem
-  const mapBackendItems = (backendItems: any[]): CartItem[] => {
-    return backendItems.map((item: any) => {
-      const prod = item.product || {};
-      const numericPrice = Number(prod.price || 0);
-      return {
-        id: item.id,
-        quantity: item.quantity,
-        product: {
-          id: String(prod.id || item.product_id),
-          name: prod.name || 'Produk',
-          category: prod.category || 'Umum',
-          price: numericPrice,
-          oldPrice: prod.oldPrice || prod.old_price ? Number(prod.oldPrice || prod.old_price) : undefined,
-          imageUrl: prod.imageUrl || prod.image_url || 'https://images.unsplash.com/photo-1506521782023-6058fda68c83?q=80&w=500&auto=format&fit=crop',
-          rating: Number(prod.rating || 4.8),
-          reviewsCount: Number(prod.reviewsCount || prod.reviews_count || 100),
-          badge: prod.badge,
-          description: prod.description || '',
-          isPopular: !!prod.is_popular,
-        },
-      };
-    });
-  };
+  const clearError = useCallback(() => setLastError(null), []);
 
-  // Fetch cart from backend
   const refreshCart = useCallback(async () => {
     if (!token) {
+      setCartItems([]);
       return;
     }
     try {
       setIsLoading(true);
-      const res = await apiFetch('/cart', { method: 'GET' }, token);
-      if (res && res.data && Array.isArray(res.data.items)) {
-        setCartItems(mapBackendItems(res.data.items));
+      setLastError(null);
+      const res = await apiFetch<any>('/cart', { method: 'GET' }, token);
+      const items = res?.data?.items ?? res?.items;
+      if (Array.isArray(items)) {
+        setCartItems(mapBackendItems(items));
       }
-    } catch (err) {
-      console.log('Error refreshing cart from backend:', err);
+    } catch (err: any) {
+      setLastError(err?.message || 'Gagal memuat keranjang.');
     } finally {
       setIsLoading(false);
     }
   }, [token]);
 
-  // Sync when token changes (login / logout)
   useEffect(() => {
     if (token) {
-      refreshCart();
+      void refreshCart();
     } else {
       setCartItems([]);
+      setLastError(null);
     }
   }, [token, refreshCart]);
 
-  const addToCart = async (product: Product, quantity: number = 1) => {
+  const addToCart = async (product: Product, quantity: number = 1): Promise<ActionResult> => {
     const qtyToAdd = Math.max(1, quantity);
+    const previousItems = cartItems;
+    setLastError(null);
 
     // Optimistic update
     setCartItems((prev) => {
@@ -94,107 +107,154 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return [...prev, { product, quantity: qtyToAdd }];
     });
 
-    // If logged in, persist to backend table
-    if (token) {
-      try {
-        const res = await apiFetch(
-          '/cart/items',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              product_id: product.id,
-              quantity: qtyToAdd,
-            }),
-          },
-          token
-        );
+    if (!token) {
+      return { success: true };
+    }
 
-        if (res && res.data && Array.isArray(res.data.items)) {
-          setCartItems(mapBackendItems(res.data.items));
-        }
-      } catch (err) {
-        console.log('Error syncing addToCart to backend:', err);
+    try {
+      const res = await apiFetch<any>(
+        '/cart/items',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            product_id: product.id,
+            quantity: qtyToAdd,
+          }),
+        },
+        token
+      );
+
+      const items = res?.data?.items ?? res?.items;
+      if (Array.isArray(items)) {
+        setCartItems(mapBackendItems(items));
       }
+      return { success: true };
+    } catch (err: any) {
+      // Automatic rollback on failure
+      setCartItems(previousItems);
+      const message = err?.message || 'Gagal menambahkan produk ke keranjang.';
+      setLastError(message);
+      return { success: false, message };
     }
   };
 
-  const removeFromCart = async (productId: string) => {
+  const removeFromCart = async (productId: string): Promise<ActionResult> => {
+    const previousItems = cartItems;
+    const targetItem = previousItems.find(
+      (item) => String(item.product.id) === String(productId) || item.cartItemId === String(productId)
+    );
+    setLastError(null);
+
     // Optimistic update
-    setCartItems((prev) => prev.filter((item) => String(item.product.id) !== String(productId)));
+    setCartItems((prev) =>
+      prev.filter(
+        (item) => String(item.product.id) !== String(productId) && item.cartItemId !== String(productId)
+      )
+    );
 
-    // Backend sync
-    if (token) {
-      try {
-        const res = await apiFetch(`/cart/items/${productId}`, { method: 'DELETE' }, token);
-        if (res && res.data && Array.isArray(res.data.items)) {
-          setCartItems(mapBackendItems(res.data.items));
-        }
-      } catch (err) {
-        console.log('Error removing cart item from backend:', err);
+    if (!token) {
+      return { success: true };
+    }
+
+    const cartItemId = targetItem?.cartItemId;
+    if (!cartItemId) {
+      // Sync with server if cartItemId wasn't hydrated yet
+      await refreshCart();
+      return { success: true };
+    }
+
+    try {
+      const res = await apiFetch<any>(`/cart/items/${cartItemId}`, { method: 'DELETE' }, token);
+      const items = res?.data?.items ?? res?.items;
+      if (Array.isArray(items)) {
+        setCartItems(mapBackendItems(items));
       }
+      return { success: true };
+    } catch (err: any) {
+      // Automatic rollback on failure
+      setCartItems(previousItems);
+      const message = err?.message || 'Gagal menghapus produk dari keranjang.';
+      setLastError(message);
+      return { success: false, message };
     }
   };
 
-  const updateQuantity = async (productId: string, quantity: number) => {
+  const updateQuantity = async (productId: string, quantity: number): Promise<ActionResult> => {
     if (quantity <= 0) {
-      await removeFromCart(productId);
-      return;
+      return removeFromCart(productId);
     }
+
+    const previousItems = cartItems;
+    const targetItem = previousItems.find(
+      (item) => String(item.product.id) === String(productId) || item.cartItemId === String(productId)
+    );
+    setLastError(null);
 
     // Optimistic update
     setCartItems((prev) =>
       prev.map((item) =>
-        String(item.product.id) === String(productId) ? { ...item, quantity } : item
+        String(item.product.id) === String(productId) || item.cartItemId === String(productId)
+          ? { ...item, quantity }
+          : item
       )
     );
 
-    // Backend sync
-    if (token) {
-      try {
-        const res = await apiFetch(
-          `/cart/items/${productId}`,
-          {
-            method: 'PUT',
-            body: JSON.stringify({ quantity }),
-          },
-          token
-        );
-        if (res && res.data && Array.isArray(res.data.items)) {
-          setCartItems(mapBackendItems(res.data.items));
-        }
-      } catch (err) {
-        console.log('Error updating quantity in backend:', err);
+    if (!token) {
+      return { success: true };
+    }
+
+    const cartItemId = targetItem?.cartItemId;
+    if (!cartItemId) {
+      await refreshCart();
+      return { success: true };
+    }
+
+    try {
+      const res = await apiFetch<any>(
+        `/cart/items/${cartItemId}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ quantity }),
+        },
+        token
+      );
+      const items = res?.data?.items ?? res?.items;
+      if (Array.isArray(items)) {
+        setCartItems(mapBackendItems(items));
       }
+      return { success: true };
+    } catch (err: any) {
+      // Automatic rollback on failure (e.g. 422 insufficient stock)
+      setCartItems(previousItems);
+      const message = err?.message || 'Gagal memperbarui jumlah produk.';
+      setLastError(message);
+      return { success: false, message };
     }
   };
 
-  const clearCart = async () => {
+  const clearCart = async (): Promise<ActionResult> => {
+    const previousItems = cartItems;
+    setLastError(null);
     setCartItems([]);
 
-    if (token) {
-      try {
-        await apiFetch('/cart', { method: 'DELETE' }, token);
-      } catch (err) {
-        console.log('Error clearing cart in backend:', err);
-      }
+    if (!token) {
+      return { success: true };
+    }
+
+    try {
+      await apiFetch('/cart', { method: 'DELETE' }, token);
+      return { success: true };
+    } catch (err: any) {
+      setCartItems(previousItems);
+      const message = err?.message || 'Gagal mengosongkan keranjang.';
+      setLastError(message);
+      return { success: false, message };
     }
   };
 
-  const toggleWishlist = (productId: string) => {
-    setWishlistIds((prev) =>
-      prev.includes(productId)
-        ? prev.filter((id) => id !== productId)
-        : [...prev, productId]
-    );
-  };
-
-  const isWishlisted = (productId: string) => wishlistIds.includes(productId);
-
-  // Normalize prices to full Rupiah values
   const totalAmount = cartItems.reduce((sum, item) => {
-    const rawPrice = Number(item.product.price) || 0;
-    const finalPrice = rawPrice < 1000 ? rawPrice * 1000 : rawPrice;
-    return sum + finalPrice * item.quantity;
+    const price = Number(item.product.price) || 0;
+    return sum + price * item.quantity;
   }, 0);
 
   const totalItemsCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -204,6 +264,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         cartItems,
         isLoading,
+        lastError,
+        clearError,
         addToCart,
         removeFromCart,
         updateQuantity,

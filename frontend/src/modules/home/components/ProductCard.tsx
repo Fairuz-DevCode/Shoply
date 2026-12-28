@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Product } from '../../../types';
 import { useCart } from '../../../shared/context/CartContext';
 import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
+import { formatRupiah } from '../../../shared/utils/currency';
 
 interface ProductCardProps {
   product: Product;
@@ -13,11 +14,6 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress }) => {
   const { addToCart, isWishlisted, toggleWishlist } = useCart();
   const wishlisted = isWishlisted(product.id);
-
-  const formatRupiah = (val: number) => {
-    if (val < 1000) return 'Rp ' + (val * 1000);
-    return 'Rp ' + val.toLocaleString('id-ID');
-  };
 
   return (
     <TouchableOpacity
