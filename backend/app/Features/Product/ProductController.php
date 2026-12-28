@@ -42,17 +42,19 @@ class ProductController extends Controller
     {
         $query = Product::query();
 
-        // Filter by category
+        // Filter by category (case-insensitive across SQLite, MySQL, and PostgreSQL)
         if ($request->has('category') && ! empty($request->category) && strtolower($request->category) !== 'all') {
-            $query->where('category', 'LIKE', '%'.$request->category.'%');
+            $categoryPattern = '%'.mb_strtolower((string) $request->category).'%';
+            $query->whereRaw('LOWER(category) LIKE ?', [$categoryPattern]);
         }
 
-        // Search by keyword (name or description)
+        // Search by keyword (name or description, case-insensitive across SQLite, MySQL, and PostgreSQL)
         $search = $request->input('search', $request->input('q'));
         if (! empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'LIKE', "%{$search}%")
-                    ->orWhere('description', 'LIKE', "%{$search}%");
+            $searchPattern = '%'.mb_strtolower((string) $search).'%';
+            $query->where(function ($q) use ($searchPattern) {
+                $q->whereRaw('LOWER(name) LIKE ?', [$searchPattern])
+                    ->orWhereRaw('LOWER(description) LIKE ?', [$searchPattern]);
             });
         }
 

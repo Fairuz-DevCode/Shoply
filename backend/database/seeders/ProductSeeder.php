@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Features\Product\Product;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class ProductSeeder extends Seeder
 {
@@ -214,6 +215,10 @@ class ProductSeeder extends Seeder
                 ['id' => $data['id']],
                 $data
             );
+        }
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("SELECT setval(pg_get_serial_sequence('products', 'id'), COALESCE((SELECT MAX(id) FROM products), 1), true)");
         }
     }
 }
