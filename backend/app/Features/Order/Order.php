@@ -3,7 +3,6 @@
 namespace App\Features\Order;
 
 use App\Features\Auth\User;
-use App\Features\Order\OrderItem;
 use App\Features\Payment\Payment;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,11 +12,16 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Order extends Model
 {
     const STATUS_PENDING_PAYMENT = 'pending_payment'; // Belum Bayar
-    const STATUS_DIKEMAS         = 'dikemas';          // Dikemas
-    const STATUS_DIKIRIM         = 'dikirim';          // Dikirim
-    const STATUS_SELESAI         = 'selesai';          // Selesai
-    const STATUS_DIBATALKAN      = 'dibatalkan';       // Dibatalkan
-    const STATUS_PENGEMBALIAN    = 'pengembalian';     // Pengembalian
+
+    const STATUS_DIKEMAS = 'dikemas';          // Dikemas
+
+    const STATUS_DIKIRIM = 'dikirim';          // Dikirim
+
+    const STATUS_SELESAI = 'selesai';          // Selesai
+
+    const STATUS_DIBATALKAN = 'dibatalkan';       // Dibatalkan
+
+    const STATUS_PENGEMBALIAN = 'pengembalian';     // Pengembalian
 
     protected $fillable = [
         'user_id',
@@ -35,13 +39,13 @@ class Order extends Model
     ];
 
     protected $casts = [
-        'subtotal'      => 'float',
-        'shipping_fee'  => 'float',
-        'total_amount'  => 'float',
-        'paid_at'       => 'datetime',
-        'shipped_at'    => 'datetime',
-        'completed_at'  => 'datetime',
-        'cancelled_at'  => 'datetime',
+        'subtotal' => 'float',
+        'shipping_fee' => 'float',
+        'total_amount' => 'float',
+        'paid_at' => 'datetime',
+        'shipped_at' => 'datetime',
+        'completed_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
 
     public function user(): BelongsTo
@@ -66,12 +70,12 @@ class Order extends Model
     {
         return match ($this->status) {
             self::STATUS_PENDING_PAYMENT => 'Belum Bayar',
-            self::STATUS_DIKEMAS         => 'Dikemas',
-            self::STATUS_DIKIRIM         => 'Dikirim',
-            self::STATUS_SELESAI         => 'Selesai',
-            self::STATUS_DIBATALKAN      => 'Dibatalkan',
-            self::STATUS_PENGEMBALIAN    => 'Pengembalian',
-            default                      => ucfirst($this->status),
+            self::STATUS_DIKEMAS => 'Dikemas',
+            self::STATUS_DIKIRIM => 'Dikirim',
+            self::STATUS_SELESAI => 'Selesai',
+            self::STATUS_DIBATALKAN => 'Dibatalkan',
+            self::STATUS_PENGEMBALIAN => 'Pengembalian',
+            default => ucfirst($this->status),
         };
     }
 }

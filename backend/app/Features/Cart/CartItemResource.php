@@ -9,19 +9,21 @@ class CartItemResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $product = $this->product;
+        $unitPrice = (float) ($product?->price ?? 0);
+
         return [
-            'id'         => $this->id,
+            'id' => $this->id,
             'product_id' => (string) $this->product_id,
-            'quantity'   => $this->quantity,
-            'product'    => [
-                'id'        => (string) $this->product->id,
-                'name'      => $this->product->name,
-                'category'  => $this->product->category,
-                'price'     => (float) $this->product->price,
-                'imageUrl'  => $this->product->image_url,
-                'image_url' => $this->product->image_url,
-            ],
-            'line_total'  => (float) ($this->product->price * $this->quantity),
+            'quantity' => $this->quantity,
+            'product' => $product ? [
+                'id' => (string) $product->id,
+                'name' => $product->name,
+                'category' => $product->category,
+                'price' => $unitPrice,
+                'image_url' => $product->image_url,
+            ] : null,
+            'line_total' => (float) ($unitPrice * $this->quantity),
         ];
     }
 }

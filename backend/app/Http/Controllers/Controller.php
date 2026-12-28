@@ -12,9 +12,9 @@ abstract class Controller
     protected function sendResponse(mixed $data = null, string $message = 'Success', int $code = 200, array $extra = []): JsonResponse
     {
         $payload = array_merge([
-            'status'  => 'success',
+            'success' => true,
             'message' => $message,
-            'data'    => $data,
+            'data' => $data,
         ], $extra);
 
         return response()->json($payload, $code);
@@ -26,13 +26,10 @@ abstract class Controller
     protected function sendError(string $message = 'Error', int $code = 400, mixed $errors = null): JsonResponse
     {
         $payload = [
-            'status'  => 'error',
+            'success' => false,
             'message' => $message,
+            'errors' => $errors,
         ];
-
-        if ($errors !== null) {
-            $payload['errors'] = $errors;
-        }
 
         return response()->json($payload, $code);
     }

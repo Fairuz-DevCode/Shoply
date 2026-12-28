@@ -20,7 +20,7 @@ class OrderItem extends Model
 
     protected $casts = [
         'unit_price' => 'float',
-        'subtotal'   => 'float',
+        'subtotal' => 'float',
     ];
 
     public function order(): BelongsTo

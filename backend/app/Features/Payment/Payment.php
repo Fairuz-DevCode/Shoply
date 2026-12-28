@@ -9,14 +9,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Payment extends Model
 {
-    const STATUS_PENDING  = 'pending';
-    const STATUS_PAID     = 'paid';
-    const STATUS_FAILED   = 'failed';
+    const STATUS_PENDING = 'pending';
+
+    const STATUS_PAID = 'paid';
+
+    const STATUS_FAILED = 'failed';
+
     const STATUS_REFUNDED = 'refunded';
 
-    const METHOD_TRANSFER  = 'transfer';
-    const METHOD_COD       = 'cod';
-    const METHOD_E_WALLET  = 'e_wallet';
+    const METHOD_TRANSFER = 'transfer';
+
+    const METHOD_COD = 'cod';
+
+    const METHOD_E_WALLET = 'e_wallet';
 
     protected $fillable = [
         'order_id',
@@ -30,7 +35,7 @@ class Payment extends Model
     ];
 
     protected $casts = [
-        'amount'  => 'float',
+        'amount' => 'float',
         'paid_at' => 'datetime',
     ];
 
