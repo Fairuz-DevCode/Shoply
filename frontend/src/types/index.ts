@@ -2,8 +2,27 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  phone?: string;
   avatarUrl?: string;
   role?: string;
+}
+
+export interface Address {
+  id: string;
+  label: string;
+  recipientName: string;
+  phone: string;
+  street: string;
+  city: string;
+  postalCode: string;
+  isDefault: boolean;
+}
+
+export type PaymentMethod = 'transfer' | 'ewallet' | 'cod';
+
+export interface AppConfig {
+  shippingFee: number;
+  enabledPaymentMethods: PaymentMethod[];
 }
 
 export interface ProductSpecItem {
