@@ -2,6 +2,7 @@
 
 namespace App\Features\Cart;
 
+use App\Features\Product\Product;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,12 +37,22 @@ class CartController extends Controller
             'quantity' => 'required|integer|min:1',
         ]);
 
+        $product = Product::findOrFail($validated['product_id']);
         $cart = Cart::firstOrCreate(['user_id' => $request->user()->id]);
-
         $item = $cart->items()->where('product_id', $validated['product_id'])->first();
 
+        $newQuantity = ($item ? $item->quantity : 0) + $validated['quantity'];
+
+        if ($product->stock !== null && $newQuantity > $product->stock) {
+            return $this->sendError(
+                "Requested quantity ({$newQuantity}) exceeds available stock ({$product->stock}).",
+                422,
+                ['quantity' => ["Requested quantity exceeds available stock ({$product->stock})."]]
+            );
+        }
+
         if ($item) {
-            $item->increment('quantity', $validated['quantity']);
+            $item->update(['quantity' => $newQuantity]);
         } else {
             $cart->items()->create([
                 'product_id' => $validated['product_id'],
@@ -59,27 +70,31 @@ class CartController extends Controller
      */
     public function updateItem(Request $request, int|string $itemId): JsonResponse
     {
-        // Support prod_1 or string IDs
-        if (is_string($itemId) && str_starts_with($itemId, 'prod_')) {
-            $itemId = (int) str_replace('prod_', '', $itemId);
-        }
-
         $validated = $request->validate([
-            'quantity' => 'required|integer|min:0',
+            'quantity' => 'required|integer|min:1',
         ]);
 
         $cart = Cart::firstOrCreate(['user_id' => $request->user()->id]);
-        $item = $cart->items()->where('id', $itemId)->orWhere('product_id', $itemId)->first();
+        $item = $cart->items()->with('product')->whereKey($itemId)->first();
 
         if (! $item) {
             return $this->sendError('Cart item not found', 404);
         }
 
-        if ($validated['quantity'] <= 0) {
-            $item->delete();
-        } else {
-            $item->update(['quantity' => $validated['quantity']]);
+        $product = $item->product;
+        if (! $product) {
+            return $this->sendError('Product is no longer available', 422);
         }
+
+        if ($product->stock !== null && $validated['quantity'] > $product->stock) {
+            return $this->sendError(
+                "Requested quantity ({$validated['quantity']}) exceeds available stock ({$product->stock}).",
+                422,
+                ['quantity' => ["Requested quantity exceeds available stock ({$product->stock})."]]
+            );
+        }
+
+        $item->update(['quantity' => $validated['quantity']]);
         $cart->load('items.product');
 
         return $this->sendResponse(new CartResource($cart), 'Cart item updated');
@@ -90,12 +105,8 @@ class CartController extends Controller
      */
     public function removeItem(Request $request, int|string $itemId): JsonResponse
     {
-        if (is_string($itemId) && str_starts_with($itemId, 'prod_')) {
-            $itemId = (int) str_replace('prod_', '', $itemId);
-        }
-
         $cart = Cart::firstOrCreate(['user_id' => $request->user()->id]);
-        $item = $cart->items()->where('id', $itemId)->orWhere('product_id', $itemId)->first();
+        $item = $cart->items()->whereKey($itemId)->first();
 
         if (! $item) {
             return $this->sendError('Cart item not found', 404);

@@ -11,7 +11,7 @@ class CartResource extends JsonResource
     {
         $items = $this->items ?? collect();
         $totalItems = $items->sum('quantity');
-        $totalPrice = $items->sum(fn ($item) => $item->product->price * $item->quantity);
+        $totalPrice = $items->sum(fn ($item) => (float) ($item->product?->price ?? 0) * $item->quantity);
 
         return [
             'id' => $this->id,
