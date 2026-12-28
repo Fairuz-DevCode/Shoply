@@ -1,9 +1,16 @@
 import React from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Product } from '../../../types';
 import { useCart } from '../../../shared/context/CartContext';
-import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
+import { StatusBadge, useToast } from '../../../shared/components';
+import {
+  BORDER_RADIUS,
+  COLORS,
+  SPACING,
+  TOUCH_TARGET,
+  TYPOGRAPHY,
+} from '../../../shared/theme/colors';
 import { formatRupiah } from '../../../shared/utils/currency';
 
 interface ProductCardProps {
@@ -13,43 +20,92 @@ interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress }) => {
   const { addToCart, isWishlisted, toggleWishlist } = useCart();
+  const { showToast } = useToast();
   const wishlisted = isWishlisted(product.id);
+  const isOutOfStock = typeof product.stock === 'number' && product.stock <= 0;
+
+  const discountPercent =
+    product.oldPrice && product.oldPrice > product.price
+      ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
+      : 0;
+
+  const handleToggleWishlist = async () => {
+    const result = await toggleWishlist(product.id);
+    if (result.success) {
+      showToast({
+        message: wishlisted
+          ? `${product.name} dihapus dari wishlist`
+          : `${product.name} disimpan ke wishlist`,
+        variant: 'default',
+      });
+    } else {
+      showToast({
+        message: result.message || 'Gagal memperbarui wishlist.',
+        variant: 'error',
+      });
+    }
+  };
+
+  const handleAddToCart = async () => {
+    if (isOutOfStock) return;
+    const result = await addToCart(product, 1);
+    if (result.success) {
+      showToast({
+        message: `${product.name} ditambahkan ke keranjang`,
+        variant: 'success',
+      });
+    } else {
+      showToast({
+        message: result.message || 'Gagal menambahkan ke keranjang.',
+        variant: 'error',
+      });
+    }
+  };
 
   return (
-    <TouchableOpacity
-      style={styles.card}
+    <Pressable
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
       onPress={onPress}
-      activeOpacity={0.88}
+      accessibilityRole="button"
+      accessibilityLabel={`Lihat detail ${product.name}`}
     >
       {/* Product Image & Badges */}
       <View style={styles.imageContainer}>
-        <Image source={{ uri: product.imageUrl }} style={styles.image} resizeMode="cover" />
+        <Image
+          source={{ uri: product.imageUrl }}
+          style={[styles.image, isOutOfStock && styles.imageOutOfStock]}
+          resizeMode="cover"
+        />
 
-        {/* Discount Badge */}
-        {product.oldPrice && (
-          <View style={styles.discountBadge}>
-            <Text style={styles.discountText}>
-              -{Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)}%
-            </Text>
+        {discountPercent > 0 ? (
+          <View style={styles.discountBadgeWrap}>
+            <StatusBadge label={`-${discountPercent}%`} variant="discount" />
           </View>
-        )}
+        ) : null}
 
-        {/* Mall Tag */}
-        <View style={styles.mallTag}>
-          <Text style={styles.mallText}>Mall</Text>
-        </View>
+        {isOutOfStock ? (
+          <View style={styles.stockBadgeWrap}>
+            <StatusBadge label="Stok Habis" variant="error" />
+          </View>
+        ) : null}
 
-        <TouchableOpacity
-          style={styles.wishlistBtn}
-          onPress={() => toggleWishlist(product.id)}
-          activeOpacity={0.8}
+        <Pressable
+          style={({ pressed }) => [styles.wishlistBtn, pressed && styles.btnPressed]}
+          onPress={() => void handleToggleWishlist()}
+          accessibilityRole="button"
+          accessibilityLabel={
+            wishlisted
+              ? `Hapus ${product.name} dari wishlist`
+              : `Simpan ${product.name} ke wishlist`
+          }
+          accessibilityState={{ selected: wishlisted }}
         >
           <Ionicons
             name={wishlisted ? 'heart' : 'heart-outline'}
-            size={16}
-            color={wishlisted ? COLORS.primary : COLORS.textMuted}
+            size={20}
+            color={wishlisted ? COLORS.primary : COLORS.textSecondary}
           />
-        </TouchableOpacity>
+        </Pressable>
       </View>
 
       {/* Product Details */}
@@ -59,50 +115,62 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress }) =>
             {product.name}
           </Text>
 
-          {/* Promotion Badge */}
-          {product.badge && (
+          {product.badge ? (
             <View style={styles.badgeContainer}>
-              <Text style={styles.badgeText}>{product.badge}</Text>
+              <Text style={styles.badgeText} numberOfLines={1}>
+                {product.badge}
+              </Text>
             </View>
-          )}
+          ) : null}
         </View>
 
         {/* Pricing & Add to Cart Action */}
         <View style={styles.footerContainer}>
           <View style={styles.priceRow}>
             <View style={styles.priceWrapper}>
-              <Text style={styles.priceText}>
-                {formatRupiah(Math.round(product.price))}
+              <Text style={styles.priceText} numberOfLines={1}>
+                {formatRupiah(product.price)}
               </Text>
-              {product.oldPrice && (
-                <Text style={styles.oldPriceText}>
-                  {formatRupiah(Math.round(product.oldPrice))}
+              {product.oldPrice && product.oldPrice > product.price ? (
+                <Text style={styles.oldPriceText} numberOfLines={1}>
+                  {formatRupiah(product.oldPrice)}
                 </Text>
-              )}
+              ) : null}
             </View>
 
-            <TouchableOpacity
-              style={styles.cartBtn}
-              onPress={() => addToCart(product)}
-              activeOpacity={0.8}
+            <Pressable
+              style={({ pressed }) => [
+                styles.cartBtn,
+                isOutOfStock && styles.cartBtnDisabled,
+                pressed && !isOutOfStock && styles.btnPressed,
+              ]}
+              onPress={() => void handleAddToCart()}
+              disabled={isOutOfStock}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isOutOfStock
+                  ? `Stok ${product.name} habis`
+                  : `Tambahkan ${product.name} ke keranjang`
+              }
+              accessibilityState={{ disabled: isOutOfStock }}
             >
-              <Ionicons name="cart-outline" size={16} color={COLORS.textLight} />
-            </TouchableOpacity>
+              <Ionicons name="cart-outline" size={20} color={COLORS.textLight} />
+            </Pressable>
           </View>
 
-          {/* Rating & Sold count */}
+          {/* Rating & Reviews */}
           <View style={styles.ratingRow}>
-            <Ionicons name="star" size={11} color="#FFB800" />
+            <Ionicons name="star" size={14} color={COLORS.star} />
             <Text style={styles.ratingText}>
-              {product.rating.toFixed(1)}
+              {Number(product.rating || 0).toFixed(1)}
             </Text>
-            <Text style={styles.soldText}>
-              | Terjual {product.reviewsCount > 999 ? '1rb+' : product.reviewsCount}
+            <Text style={styles.reviewsText} numberOfLines={1}>
+              ({product.reviewsCount || 0} ulasan)
             </Text>
           </View>
         </View>
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 };
 
@@ -111,134 +179,132 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: BORDER_RADIUS.sm,
     overflow: 'hidden',
-    marginBottom: 8,
+    marginBottom: SPACING.sm + 2,
     borderWidth: 1,
-    borderColor: '#F0F0F0',
+    borderColor: COLORS.borderLight,
     flex: 1,
     maxWidth: '49%',
+  },
+  cardPressed: {
+    opacity: 0.94,
   },
   imageContainer: {
     position: 'relative',
     width: '100%',
     aspectRatio: 1,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: COLORS.background,
   },
   image: {
     width: '100%',
     height: '100%',
   },
-  discountBadge: {
+  imageOutOfStock: {
+    opacity: 0.55,
+  },
+  discountBadgeWrap: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    backgroundColor: '#FFE600',
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    borderRadius: 2,
+    top: SPACING.xs + 2,
+    right: SPACING.xs + 2,
   },
-  discountText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: COLORS.primary,
-  },
-  mallTag: {
+  stockBadgeWrap: {
     position: 'absolute',
-    top: 6,
-    left: 6,
-    backgroundColor: '#D0011B',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 2,
-  },
-  mallText: {
-    fontSize: 9,
-    fontWeight: 'bold',
-    color: COLORS.textLight,
-    textTransform: 'uppercase',
+    top: SPACING.xs + 2,
+    left: SPACING.xs + 2,
   },
   wishlistBtn: {
     position: 'absolute',
-    bottom: 6,
-    right: 6,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    bottom: SPACING.xs,
+    right: SPACING.xs,
+    minWidth: TOUCH_TARGET.minSize,
+    minHeight: TOUCH_TARGET.minSize,
+    borderRadius: BORDER_RADIUS.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+  },
+  btnPressed: {
+    opacity: 0.78,
   },
   detailsContainer: {
-    padding: 8,
+    padding: SPACING.sm + 2,
     justifyContent: 'space-between',
     flex: 1,
   },
   productName: {
-    fontSize: 12,
+    ...TYPOGRAPHY.bodySmall,
     color: COLORS.textPrimary,
-    lineHeight: 16,
-    fontWeight: 'normal',
+    fontWeight: '600',
   },
   badgeContainer: {
     alignSelf: 'flex-start',
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    paddingHorizontal: 4,
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 2,
-    marginTop: 4,
+    borderRadius: BORDER_RADIUS.xs,
+    marginTop: SPACING.xs,
   },
   badgeText: {
-    fontSize: 9,
+    ...TYPOGRAPHY.caption,
     fontWeight: '600',
     color: COLORS.primary,
   },
   footerContainer: {
-    marginTop: 8,
+    marginTop: SPACING.sm,
   },
   priceRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
+    gap: SPACING.xs,
   },
   priceWrapper: {
     flex: 1,
-    marginRight: 4,
   },
   priceText: {
-    fontSize: 14,
-    fontWeight: 'bold',
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '700',
     color: COLORS.primary,
+    ...TYPOGRAPHY.tabularNums,
   },
   oldPriceText: {
-    fontSize: 10,
+    ...TYPOGRAPHY.caption,
     color: COLORS.textMuted,
     textDecorationLine: 'line-through',
+    ...TYPOGRAPHY.tabularNums,
   },
   cartBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 4,
+    minWidth: TOUCH_TARGET.minSize,
+    minHeight: TOUCH_TARGET.minSize,
+    borderRadius: BORDER_RADIUS.sm,
     backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  cartBtnDisabled: {
+    backgroundColor: COLORS.borderDark,
+  },
   ratingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
-    paddingTop: 4,
+    marginTop: SPACING.xs + 2,
+    paddingTop: SPACING.xs + 2,
     borderTopWidth: 1,
-    borderTopColor: '#F5F5F5',
+    borderTopColor: COLORS.borderLight,
   },
   ratingText: {
-    fontSize: 10,
+    ...TYPOGRAPHY.caption,
     color: COLORS.textPrimary,
-    marginLeft: 2,
+    marginLeft: 4,
     fontWeight: '600',
+    ...TYPOGRAPHY.tabularNums,
   },
-  soldText: {
-    fontSize: 10,
+  reviewsText: {
+    ...TYPOGRAPHY.caption,
     color: COLORS.textMuted,
     marginLeft: 4,
+    flexShrink: 1,
   },
 });
