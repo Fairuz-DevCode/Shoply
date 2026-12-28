@@ -1,217 +1,442 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
+  ActivityIndicator,
   Image,
-  TouchableOpacity,
+  Pressable,
   ScrollView,
-  Alert,
   StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCart } from '../../../shared/context/CartContext';
-import { MOCK_PRODUCTS } from '../../home/data/mockHomeData';
-import { Product } from '../../../types';
+import { useWishlist } from '../../../shared/context/WishlistContext';
+import {
+  AppHeader,
+  Button,
+  EmptyState,
+  StatusBadge,
+  useToast,
+} from '../../../shared/components';
+import { Product, ProductSpecItem } from '../../../types';
 import { apiFetch } from '../../../shared/services/api';
 import { formatRupiah } from '../../../shared/utils/currency';
-import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
+import {
+  BORDER_RADIUS,
+  COLORS,
+  SPACING,
+  TOUCH_TARGET,
+  TYPOGRAPHY,
+} from '../../../shared/theme/colors';
 
 interface ProductDetailScreenProps {
   productId?: string;
 }
 
-export const ProductDetailScreen: React.FC<ProductDetailScreenProps> = ({ productId }) => {
+const normalizeSpecs = (
+  specs?: Record<string, string> | ProductSpecItem[]
+): ProductSpecItem[] => {
+  if (!specs) return [];
+  if (Array.isArray(specs)) {
+    return specs.filter((item) => item && item.label && item.value);
+  }
+  if (typeof specs === 'object') {
+    return Object.entries(specs)
+      .filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== '')
+      .map(([label, val]) => ({ label, value: String(val) }));
+  }
+  return [];
+};
+
+const normalizeProduct = (raw: any): Product => ({
+  id: String(raw.id),
+  name: raw.name || 'Produk',
+  category: raw.category || 'Umum',
+  price: Number(raw.price || 0),
+  oldPrice:
+    raw.oldPrice || raw.old_price
+      ? Number(raw.oldPrice || raw.old_price)
+      : undefined,
+  rating: Number(raw.rating || 0),
+  reviewsCount: Number(raw.reviewsCount ?? raw.reviews_count ?? 0),
+  imageUrl: raw.imageUrl || raw.image_url || '',
+  badge: raw.badge,
+  description: raw.description || '',
+  isPopular: Boolean(raw.isPopular ?? raw.is_popular),
+  stock:
+    raw.stock !== undefined && raw.stock !== null ? Number(raw.stock) : undefined,
+  specs: raw.specs ?? raw.specifications,
+});
+
+export const ProductDetailScreen: React.FC<ProductDetailScreenProps> = ({
+  productId,
+}) => {
   const router = useRouter();
   const { addToCart, totalItemsCount } = useCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
+  const { showToast } = useToast();
+
+  const [product, setProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedQuantity, setSelectedQuantity] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
 
-  const [product, setProduct] = useState<Product>(() => {
-    return (
-      MOCK_PRODUCTS.find((p) => p.id === productId || p.id === String(productId)?.replace('prod_', '')) ||
-      MOCK_PRODUCTS[0]
-    );
-  });
+  const fetchProduct = useCallback(async () => {
+    if (!productId) {
+      setErrorMessage('ID produk tidak valid.');
+      setLoading(false);
+      return;
+    }
 
-  React.useEffect(() => {
-    if (!productId) return;
-    const cleanId = String(productId).replace('prod_', '');
-    apiFetch('/products/' + cleanId)
-      .then((res) => {
-        if (res && res.data) {
-          setProduct({
-            ...res.data,
-            id: String(res.data.id),
-            price: Number(res.data.price),
-            oldPrice: res.data.oldPrice ? Number(res.data.oldPrice) : (res.data.old_price ? Number(res.data.old_price) : undefined),
-          });
-        }
-      })
-      .catch(() => {});
+    try {
+      setLoading(true);
+      setErrorMessage(null);
+      const cleanId = String(productId).replace('prod_', '');
+      const res = await apiFetch<any>(`/products/${cleanId}`);
+      if (res && res.data) {
+        const normalized = normalizeProduct(res.data);
+        setProduct(normalized);
+        setSelectedQuantity(1);
+      } else {
+        setErrorMessage('Produk tidak ditemukan.');
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Gagal memuat detail produk.');
+    } finally {
+      setLoading(false);
+    }
   }, [productId]);
 
-  const currentPriceNum = Number(product.price) || 0;
-  const oldPriceNum = product.oldPrice ? Number(product.oldPrice) : null;
+  useEffect(() => {
+    void fetchProduct();
+  }, [fetchProduct]);
 
-  const formattedPrice = formatRupiah(currentPriceNum);
-  const formattedOldPrice = oldPriceNum ? formatRupiah(oldPriceNum) : null;
-  const discountPercent = oldPriceNum && oldPriceNum > currentPriceNum
-    ? Math.round(((oldPriceNum - currentPriceNum) / oldPriceNum) * 100)
-    : 35;
+  const specsList = useMemo(() => normalizeSpecs(product?.specs), [product?.specs]);
+  const hasStockField = typeof product?.stock === 'number';
+  const availableStock = hasStockField ? Math.max(0, product!.stock!) : 99;
+  const isOutOfStock = hasStockField && availableStock <= 0;
+  const wishlisted = product ? isWishlisted(product.id) : false;
 
-  const handleAddToCart = () => {
-    addToCart(product, selectedQuantity);
-    Alert.alert('Sukses', 'Produk ditambahkan');
+  const discountPercent =
+    product?.oldPrice && product.oldPrice > product.price
+      ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
+      : 0;
+
+  const handleDecreaseQty = () => {
+    setSelectedQuantity((prev) => Math.max(1, prev - 1));
   };
 
-  const handleBuyNow = () => {
-    addToCart(product, selectedQuantity);
-    router.push('/cart');
+  const handleIncreaseQty = () => {
+    setSelectedQuantity((prev) => Math.min(availableStock, prev + 1));
+  };
+
+  const handleToggleWishlist = async () => {
+    if (!product) return;
+    const result = await toggleWishlist(product.id);
+    if (result.success) {
+      showToast({
+        message: wishlisted
+          ? 'Dihapus dari wishlist'
+          : 'Disimpan ke wishlist',
+        variant: 'default',
+      });
+    } else {
+      showToast({
+        message: result.message || 'Gagal memperbarui wishlist.',
+        variant: 'error',
+      });
+    }
+  };
+
+  const handleAddToCart = async () => {
+    if (!product || isOutOfStock || submitting) return;
+    setSubmitting(true);
+    const result = await addToCart(product, selectedQuantity);
+    setSubmitting(false);
+
+    if (result.success) {
+      showToast({
+        message: `${selectedQuantity}x ${product.name} ditambahkan ke keranjang`,
+        variant: 'success',
+      });
+    } else {
+      showToast({
+        message: result.message || 'Gagal menambahkan produk ke keranjang.',
+        variant: 'error',
+      });
+    }
+  };
+
+  const handleBuyNow = async () => {
+    if (!product || isOutOfStock || submitting) return;
+    setSubmitting(true);
+    const result = await addToCart(product, selectedQuantity);
+    setSubmitting(false);
+
+    if (result.success) {
+      router.push('/cart');
+    } else {
+      showToast({
+        message: result.message || 'Gagal memproses pembelian.',
+        variant: 'error',
+      });
+    }
   };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar style="light" />
 
-      {/* Header Bar */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.headerBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
-        </TouchableOpacity>
+      <AppHeader
+        title="Detail Produk"
+        onBack={() => router.back()}
+        backAccessibilityLabel="Kembali ke halaman sebelumnya"
+        rightActions={[
+          ...(product
+            ? [
+                {
+                  icon: (wishlisted ? 'heart' : 'heart-outline') as keyof typeof Ionicons.glyphMap,
+                  accessibilityLabel: wishlisted
+                    ? `Hapus ${product.name} dari wishlist`
+                    : `Simpan ${product.name} ke wishlist`,
+                  onPress: () => void handleToggleWishlist(),
+                },
+              ]
+            : []),
+          {
+            icon: 'cart-outline',
+            accessibilityLabel:
+              totalItemsCount > 0
+                ? `Buka keranjang belanja, ${totalItemsCount} item`
+                : 'Buka keranjang belanja',
+            badgeCount: totalItemsCount,
+            onPress: () => router.push('/cart'),
+          },
+        ]}
+      />
 
-        <Text style={styles.headerTitle}>Detail Produk</Text>
+      {loading ? (
+        <View style={styles.centerState}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+          <Text style={styles.loadingText}>Memuat detail produk...</Text>
+        </View>
+      ) : errorMessage || !product ? (
+        <View style={styles.centerState}>
+          <EmptyState
+            icon="alert-circle-outline"
+            title="Gagal memuat produk"
+            description={errorMessage || 'Produk tidak ditemukan.'}
+            actionLabel="Coba Lagi"
+            onAction={() => void fetchProduct()}
+          />
+        </View>
+      ) : (
+        <>
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Product Main Image */}
+            <View style={styles.imageContainer}>
+              <Image
+                source={{ uri: product.imageUrl }}
+                style={[styles.productImg, isOutOfStock && styles.imageOutOfStock]}
+                resizeMode="cover"
+              />
+              {isOutOfStock ? (
+                <View style={styles.outOfStockBadge}>
+                  <StatusBadge label="Stok Habis" variant="error" />
+                </View>
+              ) : null}
+            </View>
 
-        <View style={styles.headerRight}>
-          <TouchableOpacity style={styles.headerBtn} onPress={() => Alert.alert('Bagikan', 'Link produk tersalin!')}>
-            <Ionicons name="share-social-outline" size={22} color="#FFFFFF" />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.headerBtn} onPress={() => router.push('/cart')}>
-            <Ionicons name="cart-outline" size={22} color="#FFFFFF" />
-            {totalItemsCount > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{totalItemsCount}</Text>
+            {/* Pricing & Discount */}
+            <View style={styles.sectionCard}>
+              <View style={styles.priceRow}>
+                <Text style={styles.currentPrice}>
+                  {formatRupiah(product.price)}
+                </Text>
+                {product.oldPrice && product.oldPrice > product.price ? (
+                  <Text style={styles.oldPrice}>
+                    {formatRupiah(product.oldPrice)}
+                  </Text>
+                ) : null}
+                {discountPercent > 0 ? (
+                  <StatusBadge label={`-${discountPercent}%`} variant="discount" />
+                ) : null}
               </View>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Product Main Image */}
-        <View style={styles.imageContainer}>
-          <Image source={{ uri: product.imageUrl }} style={styles.productImg} resizeMode="cover" />
-          <View style={styles.mallTag}>
-            <Text style={styles.mallTagText}>Mall | ORI</Text>
-          </View>
-        </View>
+              <Text style={styles.productTitle}>{product.name}</Text>
 
-        {/* Pricing & Tag Banner */}
-        <View style={styles.sectionCard}>
-          <View style={styles.priceRow}>
-            <Text style={styles.currentPrice}>{formattedPrice}</Text>
-            {formattedOldPrice && (
-              <Text style={styles.oldPrice}>{formattedOldPrice}</Text>
-            )}
-            <View style={styles.discountTag}>
-              <Text style={styles.discountTagText}>-{discountPercent}%</Text>
+              <View style={styles.metaRow}>
+                <View style={styles.ratingBox}>
+                  <Ionicons name="star" size={16} color={COLORS.star} />
+                  <Text style={styles.ratingVal}>
+                    {Number(product.rating || 0).toFixed(1)}
+                  </Text>
+                </View>
+                <Text style={styles.separator}>•</Text>
+                <Text style={styles.metaText}>
+                  {product.reviewsCount || 0} ulasan
+                </Text>
+                <Text style={styles.separator}>•</Text>
+                <Text style={styles.categoryText}>{product.category}</Text>
+              </View>
+
+              <View style={styles.stockRow}>
+                {isOutOfStock ? (
+                  <StatusBadge label="Stok Habis" variant="error" />
+                ) : (
+                  <StatusBadge
+                    label={hasStockField ? `Stok: ${availableStock}` : 'Stok Tersedia'}
+                    variant="success"
+                  />
+                )}
+              </View>
+            </View>
+
+            {/* Quantity Selector */}
+            <View style={styles.sectionCard}>
+              <View style={styles.qtyContainer}>
+                <View>
+                  <Text style={styles.sectionHeadingNoMargin}>Jumlah</Text>
+                  {hasStockField && !isOutOfStock ? (
+                    <Text style={styles.qtyHint}>
+                      Maksimal {availableStock} item
+                    </Text>
+                  ) : null}
+                </View>
+
+                <View style={styles.stepper}>
+                  <Pressable
+                    onPress={handleDecreaseQty}
+                    disabled={isOutOfStock || selectedQuantity <= 1}
+                    accessibilityRole="button"
+                    accessibilityLabel="Kurangi jumlah produk"
+                    accessibilityState={{
+                      disabled: isOutOfStock || selectedQuantity <= 1,
+                    }}
+                    style={({ pressed }) => [
+                      styles.stepperBtn,
+                      (isOutOfStock || selectedQuantity <= 1) && styles.stepperBtnDisabled,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name="remove"
+                      size={20}
+                      color={
+                        isOutOfStock || selectedQuantity <= 1
+                          ? COLORS.borderDark
+                          : COLORS.textPrimary
+                      }
+                    />
+                  </Pressable>
+
+                  <Text
+                    style={styles.qtyValue}
+                    accessibilityLabel={`Jumlah dipilih ${selectedQuantity}`}
+                  >
+                    {selectedQuantity}
+                  </Text>
+
+                  <Pressable
+                    onPress={handleIncreaseQty}
+                    disabled={isOutOfStock || selectedQuantity >= availableStock}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tambah jumlah produk"
+                    accessibilityState={{
+                      disabled: isOutOfStock || selectedQuantity >= availableStock,
+                    }}
+                    style={({ pressed }) => [
+                      styles.stepperBtn,
+                      (isOutOfStock || selectedQuantity >= availableStock) &&
+                        styles.stepperBtnDisabled,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name="add"
+                      size={20}
+                      color={
+                        isOutOfStock || selectedQuantity >= availableStock
+                          ? COLORS.borderDark
+                          : COLORS.textPrimary
+                      }
+                    />
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+
+            {/* Dynamic Specifications (hidden when empty) */}
+            {specsList.length > 0 ? (
+              <View style={styles.sectionCard}>
+                <Text style={styles.sectionHeading} accessibilityRole="header">
+                  Spesifikasi Produk
+                </Text>
+                {specsList.map((spec, idx) => (
+                  <View
+                    key={`${spec.label}-${idx}`}
+                    style={[
+                      styles.specRow,
+                      idx < specsList.length - 1 && styles.specBorder,
+                    ]}
+                  >
+                    <Text style={styles.specLabel}>{spec.label}</Text>
+                    <Text style={styles.specValue}>{spec.value}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {/* Description */}
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionHeading} accessibilityRole="header">
+                Deskripsi Produk
+              </Text>
+              <Text style={styles.descText}>
+                {product.description || 'Deskripsi produk belum tersedia.'}
+              </Text>
+            </View>
+          </ScrollView>
+
+          {/* Sticky Bottom Action Bar */}
+          <View style={styles.bottomBar}>
+            <View style={styles.bottomActionHalf}>
+              <Button
+                title="Tambah ke Keranjang"
+                variant="secondary"
+                leftIcon="cart-outline"
+                disabled={isOutOfStock}
+                loading={submitting}
+                fullWidth
+                onPress={() => void handleAddToCart()}
+                accessibilityLabel={
+                  isOutOfStock
+                    ? 'Stok produk habis'
+                    : `Tambah ${selectedQuantity} ${product.name} ke keranjang`
+                }
+              />
+            </View>
+
+            <View style={styles.bottomActionHalf}>
+              <Button
+                title={isOutOfStock ? 'Stok Habis' : 'Beli Sekarang'}
+                variant="primary"
+                disabled={isOutOfStock}
+                loading={submitting}
+                fullWidth
+                onPress={() => void handleBuyNow()}
+              />
             </View>
           </View>
-        </View>
-
-        {/* Product Title Section */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.productTitle}>{product.name}</Text>
-
-          <View style={styles.metaRow}>
-            <View style={styles.ratingBox}>
-              <Ionicons name="star" size={14} color="#FFB800" />
-              <Text style={styles.ratingVal}>{product.rating.toFixed(1)}</Text>
-            </View>
-            <Text style={styles.separator}>|</Text>
-            <Text style={styles.metaText}>{product.reviewsCount} Penilaian</Text>
-            <Text style={styles.separator}>|</Text>
-            <Text style={styles.metaText}>10RB+ Terjual</Text>
-          </View>
-        </View>
-
-        {/* Protection & Voucher Banner */}
-        <View style={[styles.sectionCard, styles.rowBetween]}>
-          <Ionicons name="shield-checkmark" size={20} color="#00BFA5" />
-          <View style={styles.protectInfo}>
-            <Text style={styles.protectTitle}>Perlindungan Kerusakan Produk</Text>
-            <Text style={styles.protectSub}>Dapatkan perlindungan instan untuk pesanan Anda</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color="#757575" />
-        </View>
-
-        {/* Shipping Option */}
-        <View style={styles.sectionCard}>
-          <View style={styles.shippingRow}>
-            <Ionicons name="car-outline" size={18} color={COLORS.primary} />
-            <View style={styles.shippingInfo}>
-              <Text style={styles.shippingTitle}>Ongkos Kirim Gratis</Text>
-              <Text style={styles.shippingSub}>Pengiriman Cepat (Estimasi 1-2 Hari Kerja)</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Specifications */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeading}>Spesifikasi Produk</Text>
-          <View style={[styles.specRow, styles.specBorder]}>
-            <Text style={styles.specLabel}>Merek</Text>
-            <Text style={styles.specValue}>TrailTop Official</Text>
-          </View>
-          <View style={[styles.specRow, styles.specBorder]}>
-            <Text style={styles.specLabel}>Kapasitas</Text>
-            <Text style={styles.specValue}>Max 150 KG</Text>
-          </View>
-          <View style={styles.specRow}>
-            <Text style={styles.specLabel}>Bahan</Text>
-            <Text style={styles.specValue}>Pipa Baja Berkualitas Tinggi & Oxford 600D</Text>
-          </View>
-        </View>
-
-        {/* Description */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeading}>Deskripsi Produk</Text>
-          <Text style={styles.descText}>
-            {product.description ||
-              'Kursi lipat camping outdoor portable dengan kualitas material baja tebal anti karat, mudah dilipat dan praktis dibawa ke mana saja saat berkemah, piknik, mau pun memancing.'}
-          </Text>
-        </View>
-      </ScrollView>
-
-      {/* Sticky Bottom Action Bar */}
-      <View style={styles.bottomBar}>
-        <TouchableOpacity
-          style={styles.chatAction}
-          onPress={() => Alert.alert('Chat', 'Membuka chat penjual')}
-        >
-          <Ionicons name="chatbubble-ellipses-outline" size={20} color={COLORS.primary} />
-          <Text style={styles.chatActionText}>Chat</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.addToCartBtn}
-          onPress={handleAddToCart}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="cart-outline" size={18} color={COLORS.primary} style={{ marginRight: 4 }} />
-          <Text style={styles.addToCartText}>+ Keranjang</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.buyNowBtn}
-          onPress={handleBuyNow}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.buyNowText}>Beli Sekarang</Text>
-        </TouchableOpacity>
-      </View>
+        </>
+      )}
     </SafeAreaView>
   );
 };
@@ -221,255 +446,191 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  header: {
-    height: 48,
-    backgroundColor: COLORS.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-  },
-  headerBtn: {
-    padding: 4,
-    position: 'relative',
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: COLORS.textLight,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  badge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    minWidth: 16,
-    height: 16,
+  centerState: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 2,
+    padding: SPACING.md,
   },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-    color: COLORS.primary,
+  loadingText: {
+    marginTop: SPACING.sm,
+    ...TYPOGRAPHY.bodySmall,
+    color: COLORS.textSecondary,
   },
   scrollContent: {
-    paddingBottom: 80,
+    paddingBottom: 96,
   },
   imageContainer: {
     position: 'relative',
     width: '100%',
     aspectRatio: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.surface,
   },
   productImg: {
     width: '100%',
     height: '100%',
   },
-  mallTag: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    backgroundColor: '#D0011B',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
+  imageOutOfStock: {
+    opacity: 0.6,
   },
-  mallTagText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  outOfStockBadge: {
+    position: 'absolute',
+    top: SPACING.md,
+    left: SPACING.md,
   },
   sectionCard: {
     backgroundColor: COLORS.surface,
-    padding: 14,
-    marginBottom: 8,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: COLORS.borderLight,
   },
   priceRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+    marginBottom: SPACING.sm,
   },
   currentPrice: {
     fontSize: 24,
-    fontWeight: '900',
+    lineHeight: 30,
+    fontWeight: '800',
     color: COLORS.primary,
-    marginRight: 8,
+    ...TYPOGRAPHY.tabularNums,
   },
   oldPrice: {
-    fontSize: 12,
+    ...TYPOGRAPHY.bodySmall,
     color: COLORS.textMuted,
     textDecorationLine: 'line-through',
-    marginRight: 8,
-  },
-  discountTag: {
-    backgroundColor: '#FFE600',
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    borderRadius: 2,
-  },
-  discountTagText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-    color: COLORS.primary,
+    ...TYPOGRAPHY.tabularNums,
   },
   productTitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    ...TYPOGRAPHY.title,
     color: COLORS.textPrimary,
-    lineHeight: 20,
+    marginBottom: SPACING.sm,
   },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 10,
+    flexWrap: 'wrap',
+    marginBottom: SPACING.sm,
   },
   ratingBox: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   ratingVal: {
-    fontSize: 12,
-    fontWeight: 'bold',
+    ...TYPOGRAPHY.bodySmall,
+    fontWeight: '700',
     color: COLORS.textPrimary,
     marginLeft: 4,
+    ...TYPOGRAPHY.tabularNums,
   },
   separator: {
-    color: '#E0E0E0',
-    marginHorizontal: 6,
+    color: COLORS.borderDark,
+    marginHorizontal: SPACING.sm,
   },
   metaText: {
-    fontSize: 12,
+    ...TYPOGRAPHY.bodySmall,
     color: COLORS.textSecondary,
   },
-  rowBetween: {
+  categoryText: {
+    ...TYPOGRAPHY.bodySmall,
+    color: COLORS.primary,
+    fontWeight: '600',
+  },
+  stockRow: {
+    marginTop: SPACING.xs,
+  },
+  qtyContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  protectInfo: {
-    flex: 1,
-    marginLeft: 10,
-  },
-  protectTitle: {
-    fontSize: 12,
-    fontWeight: 'bold',
+  sectionHeadingNoMargin: {
+    ...TYPOGRAPHY.subtitle,
     color: COLORS.textPrimary,
   },
-  protectSub: {
-    fontSize: 10,
+  qtyHint: {
+    ...TYPOGRAPHY.caption,
     color: COLORS.textMuted,
+    marginTop: 2,
   },
-  shippingRow: {
+  stepper: {
     flexDirection: 'row',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: BORDER_RADIUS.sm,
+    overflow: 'hidden',
   },
-  shippingInfo: {
-    marginLeft: 10,
+  stepperBtn: {
+    minWidth: TOUCH_TARGET.minSize,
+    minHeight: TOUCH_TARGET.minSize,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.surfaceVariant,
   },
-  shippingTitle: {
-    fontSize: 12,
-    fontWeight: 'bold',
+  stepperBtnDisabled: {
+    backgroundColor: COLORS.surfaceSubtle,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+  qtyValue: {
+    minWidth: 44,
+    textAlign: 'center',
+    ...TYPOGRAPHY.subtitle,
     color: COLORS.textPrimary,
-  },
-  shippingSub: {
-    fontSize: 10,
-    color: COLORS.textMuted,
+    ...TYPOGRAPHY.tabularNums,
   },
   sectionHeading: {
-    fontSize: 12,
-    fontWeight: 'bold',
+    ...TYPOGRAPHY.subtitle,
     color: COLORS.textPrimary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 10,
+    marginBottom: SPACING.sm + 2,
   },
   specRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    gap: SPACING.md,
+    paddingVertical: SPACING.sm,
   },
   specBorder: {
     borderBottomWidth: 1,
-    borderBottomColor: '#F5F5F5',
+    borderBottomColor: COLORS.borderLight,
   },
   specLabel: {
-    fontSize: 12,
+    ...TYPOGRAPHY.bodySmall,
     color: COLORS.textMuted,
+    flex: 1,
   },
   specValue: {
-    fontSize: 12,
+    ...TYPOGRAPHY.bodySmall,
     color: COLORS.textPrimary,
-    fontWeight: '500',
+    fontWeight: '600',
+    flex: 1,
+    textAlign: 'right',
   },
   descText: {
-    fontSize: 12,
+    ...TYPOGRAPHY.body,
     color: COLORS.textSecondary,
-    lineHeight: 20,
   },
   bottomBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 60,
     backgroundColor: COLORS.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E0E0E0',
+    borderTopColor: COLORS.border,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    zIndex: 30,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm + 2,
+    gap: SPACING.sm,
   },
-  chatAction: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    marginRight: 8,
-  },
-  chatActionText: {
-    fontSize: 10,
-    color: COLORS.textSecondary,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  addToCartBtn: {
+  bottomActionHalf: {
     flex: 1,
-    backgroundColor: COLORS.primaryLight,
-    height: 44,
-    borderRadius: BORDER_RADIUS.sm,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: '#FFCCBC',
-  },
-  addToCartText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: COLORS.primary,
-  },
-  buyNowBtn: {
-    flex: 1,
-    backgroundColor: COLORS.primary,
-    height: 44,
-    borderRadius: BORDER_RADIUS.sm,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  buyNowText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: COLORS.textLight,
   },
 });
