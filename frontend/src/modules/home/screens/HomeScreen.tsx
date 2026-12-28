@@ -1,5 +1,13 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, FlatList, Alert, ActivityIndicator, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,73 +17,106 @@ import { HeroBanner } from '../components/HeroBanner';
 import { CategoryChips } from '../components/CategoryChips';
 import { ProductCard } from '../components/ProductCard';
 import { MOCK_PRODUCTS } from '../data/mockHomeData';
+import { EmptyState } from '../../../shared/components';
 import { apiFetch } from '../../../shared/services/api';
 import { Product } from '../../../types';
-import { COLORS, SPACING } from '../../../shared/theme/colors';
+import { COLORS, SPACING, TOUCH_TARGET, TYPOGRAPHY } from '../../../shared/theme/colors';
+import { useResponsiveLayout } from '../../../shared/hooks/useResponsiveLayout';
 
 export const HomeScreen = () => {
   const router = useRouter();
+  const { numColumns, maxContentWidth } = useResponsiveLayout();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async (isRefresh = false) => {
     try {
-      setLoading(true);
-      const res = await apiFetch('/products');
-      if (res && res.data && Array.isArray(res.data)) {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setErrorMessage(null);
+      const res = await apiFetch<any>('/products');
+      if (res && Array.isArray(res.data)) {
         setProducts(res.data);
       }
-    } catch (e) {
-      // Fallback to MOCK_PRODUCTS if offline
+    } catch (err: any) {
+      setErrorMessage(
+        err?.message || 'Gagal memuat produk. Menampilkan data tersimpan.'
+      );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void fetchProducts();
+  }, [fetchProducts]);
+
+  const availableCategories = useMemo(() => {
+    const names = products
+      .map((p) => p.category?.trim())
+      .filter((c): c is string => Boolean(c));
+    return Array.from(new Set(names));
+  }, [products]);
 
   const filteredProducts = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
     return products.filter((product) => {
       const matchesSearch =
-        product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        product.category.toLowerCase().includes(searchQuery.toLowerCase());
+        !normalizedQuery ||
+        product.name.toLowerCase().includes(normalizedQuery) ||
+        product.category.toLowerCase().includes(normalizedQuery);
 
       const matchesCategory =
-        selectedCategory === 'all' ||
+        selectedCategory.toLowerCase() === 'all' ||
         product.category.toLowerCase() === selectedCategory.toLowerCase();
 
       return matchesSearch && matchesCategory;
     });
   }, [products, searchQuery, selectedCategory]);
 
+  const hasActiveFilter =
+    searchQuery.trim().length > 0 || selectedCategory.toLowerCase() !== 'all';
+
+  const handleResetFilter = () => {
+    setSearchQuery('');
+    setSelectedCategory('all');
+  };
+
   const renderHeader = () => (
     <View style={styles.headerContainer}>
-      {/* Category Icons Grid */}
       <CategoryChips
         selectedCategory={selectedCategory}
         onSelectCategory={setSelectedCategory}
+        categories={availableCategories.length > 0 ? availableCategories : undefined}
       />
 
-      {/* Promo Banner */}
-      <HeroBanner onPressBanner={() => Alert.alert('Promo', 'Diskon s.d 80% Super Brand Day!')} />
+      <HeroBanner onPressBanner={() => router.push('/(tabs)/catalog')} />
 
-      {/* Recommendation Section Header */}
       <View style={styles.sectionHeader}>
         <View style={styles.sectionTitleRow}>
           <View style={styles.titleIndicator} />
-          <Text style={styles.sectionTitleText}>
+          <Text style={styles.sectionTitleText} accessibilityRole="header">
             Rekomendasi
           </Text>
         </View>
 
-        <View style={styles.seeAllRow}>
+        <Pressable
+          onPress={() => router.push('/(tabs)/catalog')}
+          accessibilityRole="button"
+          accessibilityLabel="Lihat semua produk di katalog"
+          style={({ pressed }) => [styles.seeAllBtn, pressed && styles.pressed]}
+        >
           <Text style={styles.seeAllText}>Lihat Semua</Text>
-          <Ionicons name="chevron-forward" size={12} color="#9E9E9E" />
-        </View>
+          <Ionicons name="chevron-forward" size={16} color={COLORS.primary} />
+        </Pressable>
       </View>
     </View>
   );
@@ -84,29 +125,38 @@ export const HomeScreen = () => {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar style="light" />
 
-      {/* Header Shopee Red */}
       <SearchHeader
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onCartPress={() => router.push('/cart')}
-        onMessagePress={() => Alert.alert('Pesan', 'Membuka pesan')}
       />
 
-      {/* Product List */}
-      {loading ? (
+      {loading && products.length === 0 ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={COLORS.primary} />
           <Text style={styles.loadingText}>Memuat produk...</Text>
         </View>
       ) : (
         <FlatList
+          key={`home-grid-${numColumns}`}
           data={filteredProducts}
           keyExtractor={(item) => item.id.toString()}
-          numColumns={2}
+          numColumns={numColumns}
           columnWrapperStyle={styles.columnWrapper}
           ListHeaderComponent={renderHeader}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { maxWidth: maxContentWidth, width: '100%', alignSelf: 'center' },
+          ]}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void fetchProducts(true)}
+              colors={[COLORS.primary]}
+              tintColor={COLORS.primary}
+            />
+          }
           renderItem={({ item }) => (
             <ProductCard
               product={item}
@@ -114,10 +164,25 @@ export const HomeScreen = () => {
             />
           )}
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="search-outline" size={48} color="#9E9E9E" />
-              <Text style={styles.emptyText}>Tidak ada produk ditemukan</Text>
-            </View>
+            hasActiveFilter ? (
+              <EmptyState
+                icon="search-outline"
+                title="Produk tidak ditemukan"
+                description="Coba ubah kata kunci pencarian atau pilih kategori lain."
+                actionLabel="Reset Filter"
+                onAction={handleResetFilter}
+              />
+            ) : (
+              <EmptyState
+                icon="cloud-offline-outline"
+                title="Belum ada produk"
+                description={
+                  errorMessage || 'Produk sedang tidak tersedia saat ini.'
+                }
+                actionLabel="Coba Lagi"
+                onAction={() => void fetchProducts()}
+              />
+            )
           }
         />
       )}
@@ -131,17 +196,17 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   headerContainer: {
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: COLORS.surface,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: COLORS.borderLight,
   },
   sectionTitleRow: {
     flexDirection: 'row',
@@ -149,26 +214,31 @@ const styles = StyleSheet.create({
   },
   titleIndicator: {
     width: 4,
-    height: 16,
+    height: 18,
     backgroundColor: COLORS.primary,
     borderRadius: 2,
-    marginRight: 8,
+    marginRight: SPACING.sm,
   },
   sectionTitleText: {
-    fontSize: 14,
-    fontWeight: '900',
+    ...TYPOGRAPHY.subtitle,
+    fontWeight: '800',
     color: COLORS.textPrimary,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    letterSpacing: 0.3,
   },
-  seeAllRow: {
+  seeAllBtn: {
+    minHeight: TOUCH_TARGET.minSize,
     flexDirection: 'row',
     alignItems: 'center',
+    paddingLeft: SPACING.sm,
   },
   seeAllText: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-    marginRight: 4,
+    ...TYPOGRAPHY.bodySmall,
+    color: COLORS.primary,
+    fontWeight: '600',
+    marginRight: 2,
+  },
+  pressed: {
+    opacity: 0.75,
   },
   columnWrapper: {
     justifyContent: 'space-between',
@@ -183,18 +253,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    marginTop: 8,
-    fontSize: 12,
+    marginTop: SPACING.sm,
+    ...TYPOGRAPHY.bodySmall,
     color: COLORS.textSecondary,
     fontWeight: '500',
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    paddingVertical: 40,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    marginTop: 8,
   },
 });

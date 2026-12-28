@@ -1,65 +1,104 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
+import { apiFetch } from '../../../shared/services/api';
+import {
+  BORDER_RADIUS,
+  COLORS,
+  SPACING,
+  TOUCH_TARGET,
+  TYPOGRAPHY,
+} from '../../../shared/theme/colors';
 
-interface CategoryItem {
+interface CategoryChipItem {
   id: string;
   name: string;
   icon: keyof typeof Ionicons.glyphMap;
-  color: string;
-  bgColor: string;
-  badge?: string;
 }
 
-const CATEGORIES: CategoryItem[] = [
-  {
-    id: 'pulsa',
-    name: 'Pulsa & Tagihan',
-    icon: 'phone-portrait-outline',
-    color: '#00BFA5',
-    bgColor: '#E0F2F1',
-  },
-  {
-    id: 'food',
-    name: 'Food & Snack',
-    icon: 'fast-food-outline',
-    color: '#EE4D2D',
-    bgColor: '#FFEBEE',
-    badge: 'PROMO',
-  },
-  {
-    id: 'vip',
-    name: 'VIP Member+',
-    icon: 'ribbon-outline',
-    color: '#FFB800',
-    bgColor: '#FFF8E1',
-  },
-  {
-    id: 'voucher',
-    name: 'Bagi - Bagi Voucher',
-    icon: 'gift-outline',
-    color: '#E91E63',
-    bgColor: '#FCE4EC',
-  },
-  {
-    id: 'instant',
-    name: 'Belanja Instant',
-    icon: 'bicycle-outline',
-    color: '#00BCD4',
-    bgColor: '#E0F7FA',
-  },
-];
+const DEFAULT_CATEGORIES = ['Outdoor', 'Electronics', 'Fashion'];
 
-interface CategoryGridProps {
-  selectedCategory?: string;
-  onSelectCategory?: (id: string) => void;
+const CATEGORY_ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
+  all: 'grid-outline',
+  outdoor: 'compass-outline',
+  electronics: 'hardware-chip-outline',
+  fashion: 'shirt-outline',
+  home: 'home-outline',
+  sports: 'football-outline',
+  beauty: 'sparkles-outline',
+};
+
+const getIconForCategory = (name: string): keyof typeof Ionicons.glyphMap => {
+  const key = name.trim().toLowerCase();
+  return CATEGORY_ICON_MAP[key] || 'pricetag-outline';
+};
+
+const normalizeCategories = (payload: any): string[] => {
+  const raw = payload?.data ?? payload?.categories ?? payload;
+  if (!Array.isArray(raw)) return [];
+  const names = raw
+    .map((entry: any) => {
+      if (typeof entry === 'string') return entry.trim();
+      if (typeof entry?.name === 'string') return entry.name.trim();
+      if (typeof entry?.category === 'string') return entry.category.trim();
+      return '';
+    })
+    .filter((name: string) => Boolean(name) && name.toLowerCase() !== 'all' && name.toLowerCase() !== 'semua');
+
+  return Array.from(new Set(names));
+};
+
+export interface CategoryChipsProps {
+  selectedCategory: string;
+  onSelectCategory: (id: string) => void;
+  categories?: string[];
 }
 
-export const CategoryChips: React.FC<CategoryGridProps> = ({
+export const CategoryChips: React.FC<CategoryChipsProps> = ({
   selectedCategory,
   onSelectCategory,
+  categories: externalCategories,
 }) => {
+  const [fetchedCategories, setFetchedCategories] = useState<string[]>(DEFAULT_CATEGORIES);
+
+  useEffect(() => {
+    if (externalCategories && externalCategories.length > 0) {
+      return;
+    }
+
+    let isMounted = true;
+    const loadCategories = async () => {
+      try {
+        const res = await apiFetch<any>('/categories', { method: 'GET' });
+        const parsed = normalizeCategories(res);
+        if (isMounted && parsed.length > 0) {
+          setFetchedCategories(parsed);
+        }
+      } catch {
+        // Fallback to DEFAULT_CATEGORIES when /api/categories is unavailable
+      }
+    };
+
+    void loadCategories();
+    return () => {
+      isMounted = false;
+    };
+  }, [externalCategories]);
+
+  const categoryNames =
+    externalCategories && externalCategories.length > 0
+      ? externalCategories
+      : fetchedCategories;
+
+  const chipItems: CategoryChipItem[] = [
+    { id: 'all', name: 'Semua', icon: 'grid-outline' },
+    ...categoryNames.map((name) => ({
+      id: name,
+      name,
+      icon: getIconForCategory(name),
+    })),
+  ];
+
   return (
     <View style={styles.container}>
       <ScrollView
@@ -67,36 +106,36 @@ export const CategoryChips: React.FC<CategoryGridProps> = ({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        {CATEGORIES.map((cat) => {
-          const isSelected = selectedCategory === cat.id;
+        {chipItems.map((cat) => {
+          const isSelected =
+            selectedCategory.toLowerCase() === cat.id.toLowerCase();
 
           return (
-            <TouchableOpacity
+            <Pressable
               key={cat.id}
-              style={[styles.itemContainer, isSelected && styles.itemSelected]}
-              activeOpacity={0.7}
-              onPress={() => onSelectCategory && onSelectCategory(cat.id)}
+              onPress={() => onSelectCategory(cat.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`Kategori ${cat.name}`}
+              accessibilityState={{ selected: isSelected }}
+              style={({ pressed }) => [
+                styles.chip,
+                isSelected && styles.chipSelected,
+                pressed && styles.chipPressed,
+              ]}
             >
-              {/* Icon Container */}
-              <View style={styles.iconWrapper}>
-                <View style={[styles.iconBox, { backgroundColor: cat.bgColor }]}>
-                  <Ionicons name={cat.icon} size={24} color={cat.color} />
-                </View>
-
-                {cat.badge && (
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{cat.badge}</Text>
-                  </View>
-                )}
-              </View>
-
+              <Ionicons
+                name={cat.icon}
+                size={16}
+                color={isSelected ? COLORS.textLight : COLORS.primary}
+                style={styles.chipIcon}
+              />
               <Text
-                style={[styles.nameText, isSelected && styles.nameSelected]}
-                numberOfLines={2}
+                style={[styles.chipText, isSelected && styles.chipTextSelected]}
+                numberOfLines={1}
               >
                 {cat.name}
               </Text>
-            </TouchableOpacity>
+            </Pressable>
           );
         })}
       </ScrollView>
@@ -107,61 +146,46 @@ export const CategoryChips: React.FC<CategoryGridProps> = ({
 const styles = StyleSheet.create({
   container: {
     backgroundColor: COLORS.surface,
-    paddingVertical: 12,
-    marginBottom: 8,
+    paddingVertical: SPACING.sm + 2,
+    marginBottom: SPACING.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: COLORS.borderLight,
   },
   scrollContent: {
-    paddingHorizontal: 12,
-    alignItems: 'flex-start',
-  },
-  itemContainer: {
+    paddingHorizontal: SPACING.md,
     alignItems: 'center',
-    width: 74,
-    marginHorizontal: 4,
-    paddingVertical: 4,
-    borderRadius: BORDER_RADIUS.md,
+    gap: SPACING.sm,
   },
-  itemSelected: {
-    backgroundColor: '#FFF0ED',
-  },
-  iconWrapper: {
-    position: 'relative',
-  },
-  iconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
+  chip: {
+    minHeight: TOUCH_TARGET.minSize,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-  },
-  badge: {
-    position: 'absolute',
-    top: -6,
-    right: -10,
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    borderRadius: 999,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: BORDER_RADIUS.full,
+    backgroundColor: COLORS.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#FFFFFF',
+    borderColor: COLORS.border,
   },
-  badgeText: {
-    fontSize: 8,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+  chipSelected: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
   },
-  nameText: {
-    fontSize: 11,
-    textAlign: 'center',
-    marginTop: 6,
-    lineHeight: 14,
+  chipPressed: {
+    opacity: 0.85,
+  },
+  chipIcon: {
+    marginRight: 6,
+  },
+  chipText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
     color: COLORS.textPrimary,
-    fontWeight: '500',
   },
-  nameSelected: {
-    color: COLORS.primary,
-    fontWeight: 'bold',
+  chipTextSelected: {
+    color: COLORS.textLight,
+    fontWeight: '700',
   },
 });

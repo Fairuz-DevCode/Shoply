@@ -1,62 +1,104 @@
 import React from 'react';
-import { View, TextInput, TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useCart } from '../../../shared/context/CartContext';
-import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
+import { useWishlist } from '../../../shared/context/WishlistContext';
+import { useRouter } from 'expo-router';
+import {
+  BORDER_RADIUS,
+  COLORS,
+  SPACING,
+  TOUCH_TARGET,
+  TYPOGRAPHY,
+} from '../../../shared/theme/colors';
 
 interface SearchHeaderProps {
   searchQuery: string;
   onSearchChange: (text: string) => void;
   onCartPress?: () => void;
-  onMessagePress?: () => void;
+  onWishlistPress?: () => void;
+  placeholder?: string;
 }
 
 export const SearchHeader: React.FC<SearchHeaderProps> = ({
   searchQuery,
   onSearchChange,
   onCartPress,
-  onMessagePress,
+  onWishlistPress,
+  placeholder = 'Cari produk di Shoply...',
 }) => {
+  const router = useRouter();
   const { totalItemsCount } = useCart();
-  const cartBadge = totalItemsCount;
-  const messageBadge = 3;
+  const { wishlistIds } = useWishlist();
+  const handleWishlist = onWishlistPress || (() => router.push('/wishlist' as any));
 
   return (
     <View style={styles.header}>
       <View style={styles.searchRow}>
-        {/* Search Input Bar */}
         <View style={styles.searchContainer}>
-          <Ionicons name="search-outline" size={18} color={COLORS.primary} />
+          <Ionicons name="search-outline" size={20} color={COLORS.primary} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Kursi Lipat Camping"
-            placeholderTextColor={COLORS.primary}
+            placeholder={placeholder}
+            placeholderTextColor={COLORS.placeholder}
             value={searchQuery}
             onChangeText={onSearchChange}
+            accessibilityLabel="Cari produk"
+            returnKeyType="search"
           />
-          <TouchableOpacity activeOpacity={0.7} style={styles.cameraIcon}>
-            <Ionicons name="camera-outline" size={20} color={COLORS.textSecondary} />
-          </TouchableOpacity>
+          {searchQuery.length > 0 ? (
+            <Pressable
+              onPress={() => onSearchChange('')}
+              accessibilityRole="button"
+              accessibilityLabel="Hapus pencarian"
+              style={({ pressed }) => [styles.clearBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="close-circle" size={20} color={COLORS.textMuted} />
+            </Pressable>
+          ) : null}
         </View>
 
-        {/* Action Buttons: Cart & Message */}
-        <View style={styles.actionsContainer}>
-          <TouchableOpacity style={styles.iconButton} onPress={onCartPress} activeOpacity={0.8}>
-            <Ionicons name="cart-outline" size={24} color={COLORS.textLight} />
-            {totalItemsCount > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{totalItemsCount}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.iconButton} onPress={onMessagePress} activeOpacity={0.8}>
-            <Ionicons name="chatbubble-ellipses-outline" size={23} color={COLORS.textLight} />
+        <Pressable
+          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+          onPress={handleWishlist}
+          accessibilityRole="button"
+          accessibilityLabel={
+            wishlistIds.length > 0
+              ? `Buka wishlist, ${wishlistIds.length} produk disimpan`
+              : 'Buka wishlist'
+          }
+        >
+          <Ionicons name="heart-outline" size={23} color={COLORS.textLight} />
+          {wishlistIds.length > 0 ? (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>{messageBadge}</Text>
+              <Text style={styles.badgeText}>
+                {wishlistIds.length > 99 ? '99+' : wishlistIds.length}
+              </Text>
             </View>
-          </TouchableOpacity>
-        </View>
+          ) : null}
+        </Pressable>
+
+        {onCartPress ? (
+          <Pressable
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+            onPress={onCartPress}
+            accessibilityRole="button"
+            accessibilityLabel={
+              totalItemsCount > 0
+                ? `Buka keranjang belanja, ${totalItemsCount} item`
+                : 'Buka keranjang belanja'
+            }
+          >
+            <Ionicons name="cart-outline" size={24} color={COLORS.textLight} />
+            {totalItemsCount > 0 ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  {totalItemsCount > 99 ? '99+' : totalItemsCount}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -66,12 +108,13 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: COLORS.primary,
     paddingHorizontal: SPACING.md,
-    paddingTop: SPACING.sm + 2,
-    paddingBottom: SPACING.md,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.sm + 4,
   },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: SPACING.sm,
   },
   searchContainer: {
     flex: 1,
@@ -79,47 +122,51 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.surface,
     borderRadius: BORDER_RADIUS.sm,
-    paddingHorizontal: SPACING.sm + 2,
-    height: 38,
-    marginRight: SPACING.md,
+    paddingLeft: SPACING.sm + 4,
+    paddingRight: SPACING.xs,
+    minHeight: TOUCH_TARGET.minSize,
   },
   searchInput: {
     flex: 1,
-    fontSize: 12,
+    ...TYPOGRAPHY.input,
     color: COLORS.textPrimary,
     marginLeft: SPACING.sm,
-    paddingVertical: 0,
+    paddingVertical: SPACING.xs,
   },
-  cameraIcon: {
-    padding: 4,
-  },
-  actionsContainer: {
-    flexDirection: 'row',
+  clearBtn: {
+    minWidth: TOUCH_TARGET.minSize,
+    minHeight: TOUCH_TARGET.minSize,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   iconButton: {
+    minWidth: TOUCH_TARGET.minSize,
+    minHeight: TOUCH_TARGET.minSize,
+    alignItems: 'center',
+    justifyContent: 'center',
     position: 'relative',
-    padding: 6,
-    marginLeft: 4,
+    borderRadius: BORDER_RADIUS.full,
+  },
+  pressed: {
+    opacity: 0.78,
   },
   badge: {
     position: 'absolute',
     top: 2,
     right: 2,
-    backgroundColor: COLORS.surface,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 8.5,
+    backgroundColor: COLORS.discountBadgeBg,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 3,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
+    paddingHorizontal: 4,
   },
   badgeText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-    color: COLORS.primary,
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.discountBadgeText,
     textAlign: 'center',
+    ...TYPOGRAPHY.tabularNums,
   },
 });
