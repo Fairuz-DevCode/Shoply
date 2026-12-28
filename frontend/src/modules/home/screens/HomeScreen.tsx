@@ -19,6 +19,7 @@ import { ProductCard } from '../components/ProductCard';
 import { MOCK_PRODUCTS } from '../data/mockHomeData';
 import { EmptyState } from '../../../shared/components';
 import { apiFetch } from '../../../shared/services/api';
+import { normalizeProducts } from '../../../shared/utils/product';
 import { Product } from '../../../types';
 import { COLORS, SPACING, TOUCH_TARGET, TYPOGRAPHY } from '../../../shared/theme/colors';
 import { useResponsiveLayout } from '../../../shared/hooks/useResponsiveLayout';
@@ -43,7 +44,7 @@ export const HomeScreen = () => {
       setErrorMessage(null);
       const res = await apiFetch<any>('/products');
       if (res && Array.isArray(res.data)) {
-        setProducts(res.data);
+        setProducts(normalizeProducts(res.data));
       }
     } catch (err: any) {
       setErrorMessage(
@@ -158,10 +159,12 @@ export const HomeScreen = () => {
             />
           }
           renderItem={({ item }) => (
-            <ProductCard
-              product={item}
-              onPress={() => router.push(`/product/${item.id}`)}
-            />
+            <View style={[styles.gridItem, { width: `${100 / numColumns}%` }]}>
+              <ProductCard
+                product={item}
+                onPress={() => router.push(`/product/${item.id}`)}
+              />
+            </View>
           )}
           ListEmptyComponent={
             hasActiveFilter ? (
@@ -241,8 +244,11 @@ const styles = StyleSheet.create({
     opacity: 0.75,
   },
   columnWrapper: {
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
+    justifyContent: 'flex-start',
+    paddingHorizontal: 6,
+  },
+  gridItem: {
+    paddingHorizontal: SPACING.xs,
   },
   listContent: {
     paddingBottom: 30,

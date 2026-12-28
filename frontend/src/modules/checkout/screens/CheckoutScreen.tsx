@@ -65,7 +65,7 @@ const mapAddress = (raw: any): Address => ({
   label: raw.label || 'Rumah',
   recipientName: raw.recipient_name || raw.recipientName || '',
   phone: raw.phone || '',
-  street: raw.street || raw.address || raw.full_address || '',
+  street: raw.address_line || raw.street || raw.address || raw.full_address || '',
   city: raw.city || '',
   postalCode: raw.postal_code || raw.postalCode || '',
   isDefault: Boolean(raw.is_default ?? raw.isDefault),

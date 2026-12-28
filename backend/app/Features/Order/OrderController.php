@@ -19,9 +19,12 @@ class OrderController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = Order::with(['items', 'payment'])
-            ->where('user_id', $request->user()->id)
+        $query = Order::with(['items', 'payment', 'user'])
             ->latest();
+
+        if (! $request->user()->isAdmin()) {
+            $query->where('user_id', $request->user()->id);
+        }
 
         // Filter by status tab
         if ($request->has('status') && ! empty($request->status)) {
@@ -52,9 +55,13 @@ class OrderController extends Controller
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $order = Order::with(['items.product', 'payment'])
-            ->where('user_id', $request->user()->id)
-            ->find($id);
+        $query = Order::with(['items.product', 'payment', 'user']);
+
+        if (! $request->user()->isAdmin()) {
+            $query->where('user_id', $request->user()->id);
+        }
+
+        $order = $query->find($id);
 
         if (! $order) {
             return $this->sendError('Order not found', 404);
@@ -164,13 +171,18 @@ class OrderController extends Controller
      */
     public function cancel(Request $request, int $id): JsonResponse
     {
-        $userId = $request->user()->id;
+        $user = $request->user();
+        $userId = $user->id;
+        $isAdmin = $user->isAdmin();
 
-        $result = DB::transaction(function () use ($userId, $id) {
-            $order = Order::with('items')
-                ->where('user_id', $userId)
-                ->lockForUpdate()
-                ->find($id);
+        $result = DB::transaction(function () use ($userId, $isAdmin, $id) {
+            $query = Order::with('items')->lockForUpdate();
+
+            if (! $isAdmin) {
+                $query->where('user_id', $userId);
+            }
+
+            $order = $query->find($id);
 
             if (! $order) {
                 return ['error' => 'Order not found', 'code' => 404];

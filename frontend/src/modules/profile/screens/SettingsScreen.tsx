@@ -42,7 +42,7 @@ const mapAddress = (raw: any): Address => ({
   label: raw.label || 'Rumah',
   recipientName: raw.recipient_name || raw.recipientName || '',
   phone: raw.phone || '',
-  street: raw.street || raw.address || raw.full_address || '',
+  street: raw.address_line || raw.street || raw.address || raw.full_address || '',
   city: raw.city || '',
   postalCode: raw.postal_code || raw.postalCode || '',
   isDefault: Boolean(raw.is_default ?? raw.isDefault),
@@ -52,7 +52,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   initialSection = 'profile',
 }) => {
   const router = useRouter();
-  const { user, token, updateProfile, logout } = useAuth();
+  const { user, token, updateProfile } = useAuth();
   const { showToast } = useToast();
 
   const [activeSection, setActiveSection] = useState<'profile' | 'addresses'>(initialSection);
@@ -176,8 +176,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
   const handleSaveAddress = async () => {
     if (!token) return;
-    if (!addrRecipient.trim() || !addrStreet.trim() || !addrCity.trim()) {
-      setAddrError('Nama penerima, alamat lengkap, dan kota wajib diisi.');
+    if (
+      !addrRecipient.trim() ||
+      !addrPhone.trim() ||
+      !addrStreet.trim() ||
+      !addrCity.trim() ||
+      !addrPostal.trim()
+    ) {
+      setAddrError('Nama penerima, nomor telepon, alamat lengkap, kota, dan kode pos wajib diisi.');
       return;
     }
 
@@ -188,7 +194,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         label: addrLabel.trim() || 'Rumah',
         recipient_name: addrRecipient.trim(),
         phone: addrPhone.trim(),
-        street: addrStreet.trim(),
+        address_line: addrStreet.trim(),
         city: addrCity.trim(),
         postal_code: addrPostal.trim(),
         is_default: addrIsDefault,
@@ -233,7 +239,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             label: addr.label,
             recipient_name: addr.recipientName,
             phone: addr.phone,
-            street: addr.street,
+            address_line: addr.street,
             city: addr.city,
             postal_code: addr.postalCode,
             is_default: true,
@@ -272,19 +278,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     );
   };
 
-  const handleLogout = () => {
-    confirmAction(
-      'Keluar dari Akun',
-      'Sesi Anda di perangkat ini akan diakhiri.',
-      'Keluar dari Akun',
-      async () => {
-        await logout();
-        router.replace('/(auth)/login');
-      },
-      true
-    );
-  };
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar style="light" />
@@ -293,6 +286,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         onBack={() => router.back()}
         backAccessibilityLabel="Kembali ke halaman profil"
       />
+      <View style={styles.bodyContainer}>
 
       {/* Section Tabs */}
       <View style={styles.tabBar}>
@@ -392,7 +386,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </View>
           ) : (
             <View>
-              {!showAddressForm && (
+              {!showAddressForm && addresses.length > 0 && (
                 <View style={styles.addBtnRow}>
                   <Button
                     title="Tambah Alamat Baru"
@@ -560,24 +554,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </View>
           )}
 
-          {/* Logout */}
-          <View style={styles.logoutSection}>
-            <Button
-              title="Keluar dari Akun"
-              variant="outline"
-              leftIcon="log-out-outline"
-              fullWidth
-              onPress={handleLogout}
-            />
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.primary,
+  },
+  bodyContainer: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
@@ -697,9 +686,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: SPACING.sm,
     marginTop: SPACING.md,
-  },
-  logoutSection: {
-    marginTop: SPACING.sm,
   },
   pressed: {
     opacity: 0.75,

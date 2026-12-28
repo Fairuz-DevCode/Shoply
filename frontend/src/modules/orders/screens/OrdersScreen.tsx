@@ -45,9 +45,10 @@ interface OrdersScreenProps {
 
 export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Semua' }) => {
   const router = useRouter();
-  const { token } = useAuth();
+  const { user, token } = useAuth();
   const { addToCart } = useCart();
   const { showToast } = useToast();
+  const isAdmin = user?.role?.toLowerCase() === 'admin';
 
   const validInitial = (ORDER_TABS as readonly string[]).includes(initialTab)
     ? initialTab
@@ -151,6 +152,33 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Semua'
     );
   };
 
+  const handleShipOrder = (order: OrderRecord) => {
+    confirmAction(
+      'Terima & Kirim Pesanan',
+      `Tandai pesanan ${order.orderNumber} sebagai dikirim ke pelanggan?`,
+      'Kirim Pesanan',
+      async () => {
+        if (!token) return;
+        setActionOrderId(order.id);
+        try {
+          await apiFetch(`/orders/${order.id}/ship`, { method: 'POST' }, token);
+          showToast({
+            message: `Pesanan ${order.orderNumber} berhasil dikirim.`,
+            variant: 'success',
+          });
+          await loadOrders(true);
+        } catch (err: any) {
+          showToast({
+            message: err?.message || 'Gagal mengirim pesanan.',
+            variant: 'error',
+          });
+        } finally {
+          setActionOrderId(null);
+        }
+      }
+    );
+  };
+
   const handleCompleteOrder = (order: OrderRecord) => {
     confirmAction(
       'Konfirmasi Pesanan Diterima',
@@ -224,11 +252,34 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Semua'
         >
           <View style={styles.cardHeader}>
             <View style={styles.orderNumberRow}>
-              <Ionicons name="receipt-outline" size={16} color={COLORS.primary} />
-              <Text style={styles.orderNumber}>{item.orderNumber}</Text>
+              <Ionicons
+                name="receipt-outline"
+                size={16}
+                color={COLORS.primary}
+                style={styles.orderIcon}
+              />
+              <Text
+                style={styles.orderNumber}
+                numberOfLines={1}
+                ellipsizeMode="middle"
+              >
+                {item.orderNumber}
+              </Text>
             </View>
-            <StatusBadge label={item.statusLabel} variant={item.badgeVariant} />
+            <View style={styles.badgeWrap}>
+              <StatusBadge label={item.statusLabel} variant={item.badgeVariant} />
+            </View>
           </View>
+
+          {isAdmin && item.customerName ? (
+            <View style={styles.customerRow}>
+              <Ionicons name="person-outline" size={14} color={COLORS.textSecondary} />
+              <Text style={styles.customerText} numberOfLines={1}>
+                Pelanggan: {item.customerName}
+                {item.customerEmail ? ` (${item.customerEmail})` : ''}
+              </Text>
+            </View>
+          ) : null}
 
           {firstItem ? (
             <View style={styles.itemRow}>
@@ -257,60 +308,100 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Semua'
           </View>
         </Pressable>
 
-        <View style={styles.actionRow}>
-          {item.status === 'pending_payment' && (
-            <>
-              <Button
-                title="Batalkan Pesanan"
-                variant="outline"
-                disabled={isBusy}
-                onPress={() => handleCancelOrder(item)}
-                style={styles.actionBtn}
-              />
-              <Button
-                title="Bayar Sekarang"
-                variant="primary"
-                loading={isBusy}
-                disabled={isBusy}
-                onPress={() => void handlePayOrder(item)}
-                style={styles.actionBtn}
-              />
-            </>
-          )}
+        {isAdmin ? (
+          (item.status === 'dikemas' || item.status === 'pending_payment') && (
+            <View style={styles.actionRow}>
+              <View style={styles.actionBtnHalf}>
+                <Button
+                  title="Batalkan"
+                  accessibilityLabel={`Batalkan pesanan ${item.orderNumber}`}
+                  variant="outline"
+                  fullWidth
+                  disabled={isBusy}
+                  onPress={() => handleCancelOrder(item)}
+                />
+              </View>
+              {item.status === 'dikemas' && (
+                <View style={styles.actionBtnHalf}>
+                  <Button
+                    title="Terima & Kirim"
+                    variant="primary"
+                    fullWidth
+                    loading={isBusy}
+                    disabled={isBusy}
+                    onPress={() => handleShipOrder(item)}
+                  />
+                </View>
+              )}
+            </View>
+          )
+        ) : (
+          <View style={styles.actionRow}>
+            {item.status === 'pending_payment' && (
+              <>
+                <View style={styles.actionBtnHalf}>
+                  <Button
+                    title="Batalkan"
+                    accessibilityLabel={`Batalkan pesanan ${item.orderNumber}`}
+                    variant="outline"
+                    fullWidth
+                    disabled={isBusy}
+                    onPress={() => handleCancelOrder(item)}
+                  />
+                </View>
+                <View style={styles.actionBtnHalf}>
+                  <Button
+                    title="Bayar Sekarang"
+                    variant="primary"
+                    fullWidth
+                    loading={isBusy}
+                    disabled={isBusy}
+                    onPress={() => void handlePayOrder(item)}
+                  />
+                </View>
+              </>
+            )}
 
-          {item.status === 'dikemas' && (
-            <Button
-              title="Batalkan Pesanan"
-              variant="outline"
-              loading={isBusy}
-              disabled={isBusy}
-              onPress={() => handleCancelOrder(item)}
-              style={styles.actionBtn}
-            />
-          )}
+            {item.status === 'dikemas' && (
+              <View style={styles.actionBtnFull}>
+                <Button
+                  title="Batalkan Pesanan"
+                  variant="outline"
+                  fullWidth
+                  loading={isBusy}
+                  disabled={isBusy}
+                  onPress={() => handleCancelOrder(item)}
+                />
+              </View>
+            )}
 
-          {item.status === 'dikirim' && (
-            <Button
-              title="Pesanan Diterima"
-              variant="primary"
-              loading={isBusy}
-              disabled={isBusy}
-              onPress={() => handleCompleteOrder(item)}
-              style={styles.actionBtn}
-            />
-          )}
+            {item.status === 'dikirim' && (
+              <View style={styles.actionBtnFull}>
+                <Button
+                  title="Pesanan Diterima"
+                  variant="primary"
+                  fullWidth
+                  loading={isBusy}
+                  disabled={isBusy}
+                  onPress={() => handleCompleteOrder(item)}
+                />
+              </View>
+            )}
 
-          {(item.status === 'selesai' || item.status === 'dibatalkan') && (
-            <Button
-              title="Beli Lagi"
-              variant="secondary"
-              loading={isBusy}
-              disabled={isBusy}
-              onPress={() => void handleBuyAgain(item)}
-              style={styles.actionBtn}
-            />
-          )}
-        </View>
+            {(item.status === 'selesai' || item.status === 'dibatalkan') && (
+              <View style={styles.actionBtnFull}>
+                <Button
+                  title="Beli Lagi"
+                  variant="secondary"
+                  fullWidth
+                  loading={isBusy}
+                  disabled={isBusy}
+                  onPress={() => void handleBuyAgain(item)}
+                />
+              </View>
+            )}
+          </View>
+        )}
       </View>
     );
   };
@@ -319,10 +410,11 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Semua'
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar style="light" />
       <AppHeader
-        title="Pesanan Saya"
+        title={isAdmin ? 'Kelola Pesanan' : 'Pesanan Saya'}
         onBack={() => router.back()}
         backAccessibilityLabel="Kembali ke halaman sebelumnya"
       />
+      <View style={styles.bodyContainer}>
 
       {/* Status Filter Tabs */}
       <View style={styles.tabsWrapper}>
@@ -401,12 +493,17 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Semua'
           }
         />
       )}
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.primary,
+  },
+  bodyContainer: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
@@ -484,12 +581,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     flex: 1,
+    minWidth: 0,
+  },
+  orderIcon: {
+    flexShrink: 0,
   },
   orderNumber: {
     ...TYPOGRAPHY.bodySmall,
     fontWeight: '700',
     color: COLORS.textPrimary,
+    flex: 1,
+    flexShrink: 1,
     ...TYPOGRAPHY.tabularNums,
+  },
+  badgeWrap: {
+    flexShrink: 0,
+  },
+  customerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: SPACING.sm,
+  },
+  customerText: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textSecondary,
+    flex: 1,
   },
   itemRow: {
     flexDirection: 'row',
@@ -542,13 +659,16 @@ const styles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: SPACING.sm,
     marginTop: SPACING.md,
   },
-  actionBtn: {
-    minWidth: 130,
+  actionBtnHalf: {
+    flex: 1,
+    minWidth: 0,
+  },
+  actionBtnFull: {
+    flex: 1,
   },
   pressed: {
     opacity: 0.8,

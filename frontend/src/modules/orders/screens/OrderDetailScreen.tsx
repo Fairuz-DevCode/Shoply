@@ -40,9 +40,10 @@ import {
 export const OrderDetailScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { token } = useAuth();
+  const { user, token } = useAuth();
   const { addToCart } = useCart();
   const { showToast } = useToast();
+  const isAdmin = user?.role?.toLowerCase() === 'admin';
 
   const [order, setOrder] = useState<OrderRecord | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -126,6 +127,27 @@ export const OrderDetailScreen = () => {
     );
   };
 
+  const handleShip = () => {
+    if (!order || !token) return;
+    confirmAction(
+      'Terima & Kirim Pesanan',
+      `Tandai pesanan ${order.orderNumber} sebagai dikirim ke pelanggan?`,
+      'Kirim Pesanan',
+      async () => {
+        setIsBusy(true);
+        try {
+          await apiFetch(`/orders/${order.id}/ship`, { method: 'POST' }, token);
+          showToast({ message: 'Pesanan berhasil dikirim.', variant: 'success' });
+          await loadOrder(true);
+        } catch (err: any) {
+          showToast({ message: err?.message || 'Gagal mengirim pesanan.', variant: 'error' });
+        } finally {
+          setIsBusy(false);
+        }
+      }
+    );
+  };
+
   const handleComplete = () => {
     if (!order || !token) return;
     confirmAction(
@@ -193,6 +215,7 @@ export const OrderDetailScreen = () => {
         onBack={() => router.back()}
         backAccessibilityLabel="Kembali ke daftar pesanan"
       />
+      <View style={styles.bodyContainer}>
 
       {isLoading ? (
         <View style={styles.centerBox}>
@@ -224,13 +247,15 @@ export const OrderDetailScreen = () => {
         >
           {/* Header & Status */}
           <View style={styles.card}>
-            <View style={styles.rowBetween}>
-              <View>
-                <Text style={styles.labelMuted}>Nomor Pesanan</Text>
-                <Text style={styles.orderNumber}>{order.orderNumber}</Text>
+            <View style={styles.orderHeaderTopRow}>
+              <Text style={styles.labelMuted}>Nomor Pesanan</Text>
+              <View style={styles.badgeWrap}>
+                <StatusBadge label={order.statusLabel} variant={order.badgeVariant} />
               </View>
-              <StatusBadge label={order.statusLabel} variant={order.badgeVariant} />
             </View>
+            <Text style={styles.orderNumber} selectable>
+              {order.orderNumber}
+            </Text>
           </View>
 
           {/* Timeline */}
@@ -273,6 +298,18 @@ export const OrderDetailScreen = () => {
             <Text style={styles.sectionTitle} accessibilityRole="header">
               Informasi Pengiriman & Pembayaran
             </Text>
+            {isAdmin && order.customerName ? (
+              <View style={styles.infoRow}>
+                <Ionicons name="person-outline" size={18} color={COLORS.primary} />
+                <View style={styles.flex}>
+                  <Text style={styles.labelMuted}>Pelanggan</Text>
+                  <Text style={styles.infoValue}>
+                    {order.customerName}
+                    {order.customerEmail ? ` (${order.customerEmail})` : ''}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
             <View style={styles.infoRow}>
               <Ionicons name="location-outline" size={18} color={COLORS.primary} />
               <View style={styles.flex}>
@@ -342,61 +379,88 @@ export const OrderDetailScreen = () => {
 
           {/* Contextual Actions */}
           <View style={styles.actionsContainer}>
-            {order.status === 'pending_payment' && (
+            {isAdmin ? (
               <>
-                <Button
-                  title="Bayar Sekarang"
-                  variant="primary"
-                  fullWidth
-                  loading={isBusy}
-                  disabled={isBusy}
-                  onPress={() => void handlePay()}
-                />
-                <Button
-                  title="Batalkan Pesanan"
-                  variant="outline"
-                  fullWidth
-                  disabled={isBusy}
-                  onPress={handleCancel}
-                />
+                {order.status === 'dikemas' && (
+                  <Button
+                    title="Terima & Kirim Pesanan"
+                    variant="primary"
+                    fullWidth
+                    loading={isBusy}
+                    disabled={isBusy}
+                    onPress={handleShip}
+                  />
+                )}
+                {(order.status === 'pending_payment' || order.status === 'dikemas') && (
+                  <Button
+                    title="Batalkan Pesanan"
+                    variant="outline"
+                    fullWidth
+                    disabled={isBusy}
+                    onPress={handleCancel}
+                  />
+                )}
               </>
-            )}
+            ) : (
+              <>
+                {order.status === 'pending_payment' && (
+                  <>
+                    <Button
+                      title="Bayar Sekarang"
+                      variant="primary"
+                      fullWidth
+                      loading={isBusy}
+                      disabled={isBusy}
+                      onPress={() => void handlePay()}
+                    />
+                    <Button
+                      title="Batalkan Pesanan"
+                      variant="outline"
+                      fullWidth
+                      disabled={isBusy}
+                      onPress={handleCancel}
+                    />
+                  </>
+                )}
 
-            {order.status === 'dikemas' && (
-              <Button
-                title="Batalkan Pesanan"
-                variant="outline"
-                fullWidth
-                loading={isBusy}
-                disabled={isBusy}
-                onPress={handleCancel}
-              />
-            )}
+                {order.status === 'dikemas' && (
+                  <Button
+                    title="Batalkan Pesanan"
+                    variant="outline"
+                    fullWidth
+                    loading={isBusy}
+                    disabled={isBusy}
+                    onPress={handleCancel}
+                  />
+                )}
 
-            {order.status === 'dikirim' && (
-              <Button
-                title="Pesanan Diterima"
-                variant="primary"
-                fullWidth
-                loading={isBusy}
-                disabled={isBusy}
-                onPress={handleComplete}
-              />
-            )}
+                {order.status === 'dikirim' && (
+                  <Button
+                    title="Pesanan Diterima"
+                    variant="primary"
+                    fullWidth
+                    loading={isBusy}
+                    disabled={isBusy}
+                    onPress={handleComplete}
+                  />
+                )}
 
-            {(order.status === 'selesai' || order.status === 'dibatalkan') && (
-              <Button
-                title="Beli Lagi"
-                variant="primary"
-                fullWidth
-                loading={isBusy}
-                disabled={isBusy}
-                onPress={() => void handleBuyAgain()}
-              />
+                {(order.status === 'selesai' || order.status === 'dibatalkan') && (
+                  <Button
+                    title="Beli Lagi"
+                    variant="primary"
+                    fullWidth
+                    loading={isBusy}
+                    disabled={isBusy}
+                    onPress={() => void handleBuyAgain()}
+                  />
+                )}
+              </>
             )}
           </View>
         </ScrollView>
       )}
+      </View>
     </SafeAreaView>
   );
 };
@@ -404,10 +468,15 @@ export const OrderDetailScreen = () => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+    backgroundColor: COLORS.primary,
+  },
+  bodyContainer: {
+    flex: 1,
     backgroundColor: COLORS.background,
   },
   flex: {
     flex: 1,
+    minWidth: 0,
   },
   centerBox: {
     flex: 1,
@@ -435,20 +504,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderLight,
   },
-  rowBetween: {
+  orderHeaderTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: SPACING.sm,
+    marginBottom: SPACING.xs + 2,
+  },
+  badgeWrap: {
+    flexShrink: 0,
   },
   labelMuted: {
     ...TYPOGRAPHY.caption,
     color: COLORS.textMuted,
   },
   orderNumber: {
-    ...TYPOGRAPHY.title,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
     color: COLORS.textPrimary,
-    marginTop: 2,
     ...TYPOGRAPHY.tabularNums,
   },
   sectionTitle: {
@@ -543,6 +617,7 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.bodySmall,
     fontWeight: '700',
     color: COLORS.textPrimary,
+    flexShrink: 0,
     ...TYPOGRAPHY.tabularNums,
   },
   divider: {

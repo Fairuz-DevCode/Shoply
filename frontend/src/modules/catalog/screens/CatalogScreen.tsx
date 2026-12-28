@@ -20,6 +20,7 @@ import { MOCK_PRODUCTS } from '../../home/data/mockHomeData';
 import { AppHeader, EmptyState } from '../../../shared/components';
 import { useCart } from '../../../shared/context/CartContext';
 import { apiFetch } from '../../../shared/services/api';
+import { normalizeProducts } from '../../../shared/utils/product';
 import { Product } from '../../../types';
 import {
   BORDER_RADIUS,
@@ -64,7 +65,7 @@ export const CatalogScreen = () => {
         const query = `?sort=${encodeURIComponent(sort)}`;
         const res = await apiFetch<any>(`/products${query}`);
         if (res && Array.isArray(res.data)) {
-          setProducts(res.data);
+          setProducts(normalizeProducts(res.data));
         }
       } catch (err: any) {
         setErrorMessage(
@@ -246,10 +247,12 @@ export const CatalogScreen = () => {
             />
           }
           renderItem={({ item }) => (
-            <ProductCard
-              product={item}
-              onPress={() => router.push(`/product/${item.id}`)}
-            />
+            <View style={[styles.gridItem, { width: `${100 / numColumns}%` }]}>
+              <ProductCard
+                product={item}
+                onPress={() => router.push(`/product/${item.id}`)}
+              />
+            </View>
           )}
           ListEmptyComponent={
             hasActiveFilter ? (
@@ -371,8 +374,11 @@ const styles = StyleSheet.create({
     opacity: 0.78,
   },
   columnWrapper: {
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
+    justifyContent: 'flex-start',
+    paddingHorizontal: 6,
+  },
+  gridItem: {
+    paddingHorizontal: SPACING.xs,
   },
   listContent: {
     paddingBottom: 24,

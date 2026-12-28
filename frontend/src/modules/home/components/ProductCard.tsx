@@ -63,28 +63,30 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress }) =>
   };
 
   return (
-    <Pressable
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`Lihat detail ${product.name}`}
-    >
+    <View style={styles.card}>
       {/* Product Image & Badges */}
       <View style={styles.imageContainer}>
-        <Image
-          source={{ uri: product.imageUrl }}
-          style={[styles.image, isOutOfStock && styles.imageOutOfStock]}
-          resizeMode="cover"
-        />
+        <Pressable
+          style={({ pressed }) => [styles.imagePressable, pressed && styles.cardPressed]}
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={`Lihat detail ${product.name}`}
+        >
+          <Image
+            source={{ uri: product.imageUrl }}
+            style={[styles.image, isOutOfStock && styles.imageOutOfStock]}
+            resizeMode="cover"
+          />
+        </Pressable>
 
         {discountPercent > 0 ? (
-          <View style={styles.discountBadgeWrap}>
+          <View style={styles.discountBadgeWrap} pointerEvents="none">
             <StatusBadge label={`-${discountPercent}%`} variant="discount" />
           </View>
         ) : null}
 
         {isOutOfStock ? (
-          <View style={styles.stockBadgeWrap}>
+          <View style={styles.stockBadgeWrap} pointerEvents="none">
             <StatusBadge label="Stok Habis" variant="error" />
           </View>
         ) : null}
@@ -110,7 +112,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress }) =>
 
       {/* Product Details */}
       <View style={styles.detailsContainer}>
-        <View>
+        <Pressable
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={`Lihat detail ${product.name}`}
+          style={({ pressed }) => [pressed && styles.cardPressed]}
+        >
           <Text style={styles.productName} numberOfLines={2}>
             {product.name}
           </Text>
@@ -122,7 +129,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress }) =>
               </Text>
             </View>
           ) : null}
-        </View>
+        </Pressable>
 
         {/* Pricing & Add to Cart Action */}
         <View style={styles.footerContainer}>
@@ -170,7 +177,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress }) =>
           </View>
         </View>
       </View>
-    </Pressable>
+    </View>
   );
 };
 
@@ -183,7 +190,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderLight,
     flex: 1,
-    maxWidth: '49%',
+    width: '100%',
   },
   cardPressed: {
     opacity: 0.94,
@@ -193,6 +200,10 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 1,
     backgroundColor: COLORS.background,
+  },
+  imagePressable: {
+    width: '100%',
+    height: '100%',
   },
   image: {
     width: '100%',

@@ -30,6 +30,8 @@ export interface OrderRecord {
   totalAmount: number;
   shippingAddress: string;
   paymentMethod: string;
+  customerName?: string;
+  customerEmail?: string;
   notes?: string;
   createdAt?: string;
   paidAt?: string;
@@ -38,7 +40,7 @@ export interface OrderRecord {
 }
 
 const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1506521782023-6058fda68c83?q=80&w=500&auto=format&fit=crop';
+  'https://images.unsplash.com/photo-1523275335684-37898b6baf30?q=80&w=500&auto=format&fit=crop';
 
 export const ORDER_TABS = [
   'Semua',
@@ -108,6 +110,8 @@ export const mapOrderFromApi = (raw: any): OrderRecord => {
     totalAmount,
     shippingAddress: raw?.shipping_address || '-',
     paymentMethod: raw?.payment_method || 'transfer',
+    customerName: raw?.customer?.name || raw?.user?.name || undefined,
+    customerEmail: raw?.customer?.email || raw?.user?.email || undefined,
     notes: raw?.notes || undefined,
     createdAt: raw?.created_at || undefined,
     paidAt: raw?.paid_at || raw?.payment?.paid_at || undefined,

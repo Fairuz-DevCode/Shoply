@@ -24,6 +24,11 @@ class OrderResource extends JsonResource
             'completed_at' => $this->completed_at?->toIso8601String(),
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),
             'items' => OrderItemResource::collection($this->whenLoaded('items')),
+            'customer' => $this->whenLoaded('user', fn () => [
+                'id' => $this->user?->id,
+                'name' => $this->user?->name,
+                'email' => $this->user?->email,
+            ]),
             'payment' => $this->whenLoaded('payment') ? [
                 'id' => $this->payment?->id,
                 'payment_method' => $this->payment?->payment_method,

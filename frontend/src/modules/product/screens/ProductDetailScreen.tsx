@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCart } from '../../../shared/context/CartContext';
@@ -36,17 +36,62 @@ interface ProductDetailScreenProps {
   productId?: string;
 }
 
+const SPEC_LABELS_ID: Record<string, string> = {
+  brand: 'Merek',
+  material: 'Bahan',
+  max_load: 'Beban Maksimal',
+  weight: 'Berat',
+  display: 'Layar',
+  water_resistance: 'Ketahanan Air',
+  battery_life: 'Daya Tahan Baterai',
+  connectivity: 'Konektivitas',
+  driver: 'Driver Audio',
+  noise_cancelling: 'Peredam Bising',
+  charging: 'Pengisian Daya',
+  capacity: 'Kapasitas',
+  waterproof_rating: 'Tingkat Tahan Air',
+  frame: 'Rangka',
+  sizes: 'Ukuran',
+  feature: 'Fitur Utama',
+  upper: 'Bagian Atas',
+  outsole: 'Sol Luar',
+  film_type: 'Tipe Film',
+  flash: 'Lampu Kilat (Flash)',
+  warranty: 'Garansi',
+  lens: 'Lensa',
+  gender: 'Pengguna',
+  insulation: 'Isolasi Suhu',
+};
+
+const formatSpecLabel = (rawKey: string): string => {
+  const key = rawKey.trim().toLowerCase();
+  if (SPEC_LABELS_ID[key]) {
+    return SPEC_LABELS_ID[key];
+  }
+  return rawKey
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+};
+
 const normalizeSpecs = (
   specs?: Record<string, string> | ProductSpecItem[]
 ): ProductSpecItem[] => {
   if (!specs) return [];
   if (Array.isArray(specs)) {
-    return specs.filter((item) => item && item.label && item.value);
+    return specs
+      .filter((item) => item && item.label && item.value)
+      .map((item) => ({
+        label: formatSpecLabel(item.label),
+        value: String(item.value),
+      }));
   }
   if (typeof specs === 'object') {
     return Object.entries(specs)
       .filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== '')
-      .map(([label, val]) => ({ label, value: String(val) }));
+      .map(([label, val]) => ({
+        label: formatSpecLabel(label),
+        value: String(val),
+      }));
   }
   return [];
 };
@@ -75,6 +120,7 @@ export const ProductDetailScreen: React.FC<ProductDetailScreenProps> = ({
   productId,
 }) => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { addToCart, totalItemsCount } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { showToast } = useToast();
@@ -219,6 +265,7 @@ export const ProductDetailScreen: React.FC<ProductDetailScreenProps> = ({
         ]}
       />
 
+      <View style={styles.bodyContainer}>
       {loading ? (
         <View style={styles.centerState}>
           <ActivityIndicator size="large" color={COLORS.primary} />
@@ -406,15 +453,21 @@ export const ProductDetailScreen: React.FC<ProductDetailScreenProps> = ({
           </ScrollView>
 
           {/* Sticky Bottom Action Bar */}
-          <View style={styles.bottomBar}>
+          <View
+            style={[
+              styles.bottomBar,
+              { paddingBottom: Math.max(insets.bottom, SPACING.sm + 2) },
+            ]}
+          >
             <View style={styles.bottomActionHalf}>
               <Button
-                title="Tambah ke Keranjang"
+                title="Keranjang"
                 variant="secondary"
                 leftIcon="cart-outline"
                 disabled={isOutOfStock}
                 loading={submitting}
                 fullWidth
+                style={styles.bottomActionBtn}
                 onPress={() => void handleAddToCart()}
                 accessibilityLabel={
                   isOutOfStock
@@ -431,18 +484,24 @@ export const ProductDetailScreen: React.FC<ProductDetailScreenProps> = ({
                 disabled={isOutOfStock}
                 loading={submitting}
                 fullWidth
+                style={styles.bottomActionBtn}
                 onPress={() => void handleBuyNow()}
               />
             </View>
           </View>
         </>
       )}
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.primary,
+  },
+  bodyContainer: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
@@ -632,5 +691,10 @@ const styles = StyleSheet.create({
   },
   bottomActionHalf: {
     flex: 1,
+    minWidth: 0,
+  },
+  bottomActionBtn: {
+    minHeight: 48,
+    paddingHorizontal: SPACING.sm + 4,
   },
 });

@@ -33,6 +33,7 @@ export const ProfileScreen = () => {
   const { user, logout } = useAuth();
   const { totalItemsCount } = useCart();
   const { wishlistIds } = useWishlist();
+  const isAdmin = user?.role?.toLowerCase() === 'admin';
 
   const handleLogout = () => {
     confirmAction(
@@ -47,55 +48,85 @@ export const ProfileScreen = () => {
     );
   };
 
+  const orderShortcuts = isAdmin
+    ? [
+        { label: 'Perlu Dikirim', tab: 'Dikemas', icon: 'cube-outline' as const },
+        { label: 'Belum Bayar', tab: 'Belum Bayar', icon: 'wallet-outline' as const },
+        { label: 'Dikirim', tab: 'Dikirim', icon: 'car-outline' as const },
+        { label: 'Selesai', tab: 'Selesai', icon: 'checkmark-circle-outline' as const },
+      ]
+    : ORDER_SHORTCUTS;
+
   const quickLinks: {
     id: string;
     icon: keyof typeof Ionicons.glyphMap;
     title: string;
     subtitle: string;
     onPress: () => void;
-  }[] = [
-    {
-      id: 'orders',
-      icon: 'receipt-outline',
-      title: 'Pesanan Saya',
-      subtitle: 'Lihat riwayat dan status pesanan',
-      onPress: () => router.push('/orders'),
-    },
-    {
-      id: 'wishlist',
-      icon: 'heart-outline',
-      title: 'Wishlist Saya',
-      subtitle: `${wishlistIds.length} produk disimpan`,
-      onPress: () => router.push('/wishlist' as any),
-    },
-    {
-      id: 'addresses',
-      icon: 'location-outline',
-      title: 'Alamat Pengiriman',
-      subtitle: 'Kelola alamat pengiriman Anda',
-      onPress: () => router.push('/settings?section=addresses' as any),
-    },
-    {
-      id: 'edit-profile',
-      icon: 'person-outline',
-      title: 'Edit Profil',
-      subtitle: 'Perbarui nama, email, dan nomor telepon',
-      onPress: () => router.push('/settings?section=profile' as any),
-    },
-  ];
+  }[] = isAdmin
+    ? [
+        {
+          id: 'admin-orders',
+          icon: 'clipboard-outline',
+          title: 'Kelola Pesanan Masuk',
+          subtitle: 'Terima, kirim, atau batalkan pesanan pelanggan',
+          onPress: () => router.push('/orders?tab=Dikemas' as any),
+        },
+        {
+          id: 'edit-profile',
+          icon: 'person-outline',
+          title: 'Edit Profil Admin',
+          subtitle: 'Perbarui nama, email, dan nomor telepon',
+          onPress: () => router.push('/settings?section=profile' as any),
+        },
+      ]
+    : [
+        {
+          id: 'orders',
+          icon: 'receipt-outline',
+          title: 'Pesanan Saya',
+          subtitle: 'Lihat riwayat dan status pesanan',
+          onPress: () => router.push('/orders'),
+        },
+        {
+          id: 'wishlist',
+          icon: 'heart-outline',
+          title: 'Wishlist Saya',
+          subtitle: `${wishlistIds.length} produk disimpan`,
+          onPress: () => router.push('/wishlist' as any),
+        },
+        {
+          id: 'addresses',
+          icon: 'location-outline',
+          title: 'Alamat Pengiriman',
+          subtitle: 'Kelola alamat pengiriman Anda',
+          onPress: () => router.push('/settings?section=addresses' as any),
+        },
+        {
+          id: 'edit-profile',
+          icon: 'person-outline',
+          title: 'Edit Profil',
+          subtitle: 'Perbarui nama, email, dan nomor telepon',
+          onPress: () => router.push('/settings?section=profile' as any),
+        },
+      ];
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar style="light" />
       <AppHeader
-        title="Profil Saya"
+        title={isAdmin ? 'Panel Admin' : 'Profil Saya'}
         rightActions={[
-          {
-            icon: 'cart-outline',
-            accessibilityLabel: 'Buka keranjang belanja',
-            badgeCount: totalItemsCount,
-            onPress: () => router.push('/cart'),
-          },
+          ...(!isAdmin
+            ? [
+                {
+                  icon: 'cart-outline' as const,
+                  accessibilityLabel: 'Buka keranjang belanja',
+                  badgeCount: totalItemsCount,
+                  onPress: () => router.push('/cart'),
+                },
+              ]
+            : []),
           {
             icon: 'settings-outline',
             accessibilityLabel: 'Buka pengaturan akun',
@@ -103,6 +134,7 @@ export const ProfileScreen = () => {
           },
         ]}
       />
+      <View style={styles.bodyContainer}>
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -138,7 +170,7 @@ export const ProfileScreen = () => {
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle} accessibilityRole="header">
-              Pesanan Saya
+              {isAdmin ? 'Kelola Pesanan' : 'Pesanan Saya'}
             </Text>
             <Pressable
               onPress={() => router.push('/orders')}
@@ -152,7 +184,7 @@ export const ProfileScreen = () => {
           </View>
 
           <View style={styles.shortcutsGrid}>
-            {ORDER_SHORTCUTS.map((item) => (
+            {orderShortcuts.map((item) => (
               <Pressable
                 key={item.tab}
                 onPress={() => router.push(`/orders?tab=${encodeURIComponent(item.tab)}` as any)}
@@ -174,7 +206,7 @@ export const ProfileScreen = () => {
         {/* Account Quick Links */}
         <View style={styles.card}>
           <Text style={[styles.cardTitle, styles.menuSectionTitle]} accessibilityRole="header">
-            Menu Akun
+            {isAdmin ? 'Menu Admin' : 'Menu Akun'}
           </Text>
           {quickLinks.map((link, index) => (
             <React.Fragment key={link.id}>
@@ -209,12 +241,17 @@ export const ProfileScreen = () => {
           />
         </View>
       </ScrollView>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.primary,
+  },
+  bodyContainer: {
     flex: 1,
     backgroundColor: COLORS.background,
   },

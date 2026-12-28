@@ -27,6 +27,7 @@ export interface ButtonProps {
   accessibilityHint?: string;
   style?: ViewStyle;
   textStyle?: TextStyle;
+  numberOfLines?: number;
 }
 
 const VARIANT_STYLES: Record<
@@ -69,6 +70,7 @@ export const Button: React.FC<ButtonProps> = ({
   accessibilityHint,
   style,
   textStyle,
+  numberOfLines = 1,
 }) => {
   const reducedMotion = useReducedMotion();
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -131,7 +133,13 @@ export const Button: React.FC<ButtonProps> = ({
             {leftIcon ? (
               <Ionicons name={leftIcon} size={18} color={palette.text} style={styles.leftIcon} />
             ) : null}
-            <Text style={[styles.label, { color: palette.text }, textStyle]}>{title}</Text>
+            <Text
+              style={[styles.label, { color: palette.text }, textStyle]}
+              numberOfLines={numberOfLines}
+              ellipsizeMode="tail"
+            >
+              {title}
+            </Text>
             {rightIcon ? (
               <Ionicons name={rightIcon} size={18} color={palette.text} style={styles.rightIcon} />
             ) : null}
