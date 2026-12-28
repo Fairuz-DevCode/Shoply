@@ -3,7 +3,6 @@
 namespace App\Features\Cart;
 
 use App\Features\Auth\User;
-use App\Features\Cart\CartItem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;

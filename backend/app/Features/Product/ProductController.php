@@ -2,8 +2,6 @@
 
 namespace App\Features\Product;
 
-use App\Features\Product\Product;
-use App\Features\Product\ProductResource;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,13 +16,13 @@ class ProductController extends Controller
         $query = Product::query();
 
         // Filter by category
-        if ($request->has('category') && !empty($request->category) && strtolower($request->category) !== 'all') {
-            $query->where('category', 'LIKE', '%' . $request->category . '%');
+        if ($request->has('category') && ! empty($request->category) && strtolower($request->category) !== 'all') {
+            $query->where('category', 'LIKE', '%'.$request->category.'%');
         }
 
         // Search by keyword (name or description)
         $search = $request->input('search', $request->input('q'));
-        if (!empty($search)) {
+        if (! empty($search)) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'LIKE', "%{$search}%")
                     ->orWhere('description', 'LIKE', "%{$search}%");
@@ -57,7 +55,7 @@ class ProductController extends Controller
 
         // Pagination or fetch all
         if ($request->boolean('paginate', false)) {
-            $perPage  = (int) $request->input('per_page', 10);
+            $perPage = (int) $request->input('per_page', 10);
             $products = $query->paginate($perPage);
 
             return $this->sendResponse(
@@ -67,10 +65,10 @@ class ProductController extends Controller
                 [
                     'pagination' => [
                         'current_page' => $products->currentPage(),
-                        'last_page'    => $products->lastPage(),
-                        'per_page'     => $products->perPage(),
-                        'total'        => $products->total(),
-                    ]
+                        'last_page' => $products->lastPage(),
+                        'per_page' => $products->perPage(),
+                        'total' => $products->total(),
+                    ],
                 ]
             );
         }
@@ -92,7 +90,7 @@ class ProductController extends Controller
     {
         $product = Product::find($id);
 
-        if (!$product) {
+        if (! $product) {
             return $this->sendError('Product not found', 404);
         }
 
@@ -105,16 +103,16 @@ class ProductController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'name'          => 'required|string|max:255',
-            'category'      => 'required|string|max:100',
-            'price'         => 'required|numeric|min:0',
-            'old_price'     => 'nullable|numeric|min:0',
-            'rating'        => 'nullable|numeric|min:0|max:5',
+            'name' => 'required|string|max:255',
+            'category' => 'required|string|max:100',
+            'price' => 'required|numeric|min:0',
+            'old_price' => 'nullable|numeric|min:0',
+            'rating' => 'nullable|numeric|min:0|max:5',
             'reviews_count' => 'nullable|integer|min:0',
-            'image_url'     => 'required|string',
-            'badge'         => 'nullable|string|max:100',
-            'description'   => 'nullable|string',
-            'is_popular'    => 'nullable|boolean',
+            'image_url' => 'required|string',
+            'badge' => 'nullable|string|max:100',
+            'description' => 'nullable|string',
+            'is_popular' => 'nullable|boolean',
         ]);
 
         $product = Product::create($validated);
@@ -129,21 +127,21 @@ class ProductController extends Controller
     {
         $product = Product::find($id);
 
-        if (!$product) {
+        if (! $product) {
             return $this->sendError('Product not found', 404);
         }
 
         $validated = $request->validate([
-            'name'          => 'sometimes|string|max:255',
-            'category'      => 'sometimes|string|max:100',
-            'price'         => 'sometimes|numeric|min:0',
-            'old_price'     => 'nullable|numeric|min:0',
-            'rating'        => 'nullable|numeric|min:0|max:5',
+            'name' => 'sometimes|string|max:255',
+            'category' => 'sometimes|string|max:100',
+            'price' => 'sometimes|numeric|min:0',
+            'old_price' => 'nullable|numeric|min:0',
+            'rating' => 'nullable|numeric|min:0|max:5',
             'reviews_count' => 'nullable|integer|min:0',
-            'image_url'     => 'sometimes|string',
-            'badge'         => 'nullable|string|max:100',
-            'description'   => 'nullable|string',
-            'is_popular'    => 'nullable|boolean',
+            'image_url' => 'sometimes|string',
+            'badge' => 'nullable|string|max:100',
+            'description' => 'nullable|string',
+            'is_popular' => 'nullable|boolean',
         ]);
 
         $product->update($validated);
@@ -158,7 +156,7 @@ class ProductController extends Controller
     {
         $product = Product::find($id);
 
-        if (!$product) {
+        if (! $product) {
             return $this->sendError('Product not found', 404);
         }
 

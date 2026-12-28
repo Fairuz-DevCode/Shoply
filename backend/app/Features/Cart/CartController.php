@@ -2,10 +2,6 @@
 
 namespace App\Features\Cart;
 
-use App\Features\Cart\Cart;
-use App\Features\Cart\CartItem;
-use App\Features\Cart\CartResource;
-use App\Features\Product\Product;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,7 +33,7 @@ class CartController extends Controller
 
         $validated = $request->validate([
             'product_id' => 'required|exists:products,id',
-            'quantity'   => 'required|integer|min:1',
+            'quantity' => 'required|integer|min:1',
         ]);
 
         $cart = Cart::firstOrCreate(['user_id' => $request->user()->id]);
@@ -49,7 +45,7 @@ class CartController extends Controller
         } else {
             $cart->items()->create([
                 'product_id' => $validated['product_id'],
-                'quantity'   => $validated['quantity'],
+                'quantity' => $validated['quantity'],
             ]);
         }
 
@@ -75,7 +71,7 @@ class CartController extends Controller
         $cart = Cart::firstOrCreate(['user_id' => $request->user()->id]);
         $item = $cart->items()->where('id', $itemId)->orWhere('product_id', $itemId)->first();
 
-        if (!$item) {
+        if (! $item) {
             return $this->sendError('Cart item not found', 404);
         }
 
@@ -101,7 +97,7 @@ class CartController extends Controller
         $cart = Cart::firstOrCreate(['user_id' => $request->user()->id]);
         $item = $cart->items()->where('id', $itemId)->orWhere('product_id', $itemId)->first();
 
-        if (!$item) {
+        if (! $item) {
             return $this->sendError('Cart item not found', 404);
         }
 

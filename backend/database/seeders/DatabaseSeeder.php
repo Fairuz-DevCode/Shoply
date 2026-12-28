@@ -23,6 +23,17 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Test User',
                 'email' => 'test@example.com',
                 'password' => bcrypt('password123'),
+                'role' => User::ROLE_CUSTOMER,
+            ]
+        );
+
+        User::firstOrCreate(
+            ['email' => 'admin@example.com'],
+            [
+                'name' => 'Admin User',
+                'email' => 'admin@example.com',
+                'password' => bcrypt('password123'),
+                'role' => User::ROLE_ADMIN,
             ]
         );
 

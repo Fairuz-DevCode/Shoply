@@ -3,9 +3,6 @@
 namespace App\Features\Order;
 
 use App\Features\Cart\Cart;
-use App\Features\Order\Order;
-use App\Features\Order\OrderItem;
-use App\Features\Order\OrderResource;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,14 +20,14 @@ class OrderController extends Controller
             ->latest();
 
         // Filter by status tab
-        if ($request->has('status') && !empty($request->status)) {
+        if ($request->has('status') && ! empty($request->status)) {
             $statusMap = [
-                'belum_bayar'   => Order::STATUS_PENDING_PAYMENT,
-                'dikemas'       => Order::STATUS_DIKEMAS,
-                'dikirim'       => Order::STATUS_DIKIRIM,
-                'selesai'       => Order::STATUS_SELESAI,
-                'dibatalkan'    => Order::STATUS_DIBATALKAN,
-                'pengembalian'  => Order::STATUS_PENGEMBALIAN,
+                'belum_bayar' => Order::STATUS_PENDING_PAYMENT,
+                'dikemas' => Order::STATUS_DIKEMAS,
+                'dikirim' => Order::STATUS_DIKIRIM,
+                'selesai' => Order::STATUS_SELESAI,
+                'dibatalkan' => Order::STATUS_DIBATALKAN,
+                'pengembalian' => Order::STATUS_PENGEMBALIAN,
             ];
             $status = $statusMap[$request->status] ?? $request->status;
             $query->where('status', $status);
@@ -38,12 +35,12 @@ class OrderController extends Controller
 
         $orders = $query->get();
 
-        return response()->json([
-            'status'  => 'success',
-            'message' => 'Orders fetched successfully',
-            'total'   => $orders->count(),
-            'data'    => OrderResource::collection($orders),
-        ]);
+        return $this->sendResponse(
+            OrderResource::collection($orders),
+            'Orders fetched successfully',
+            200,
+            ['total' => $orders->count()]
+        );
     }
 
     /**
@@ -55,17 +52,11 @@ class OrderController extends Controller
             ->where('user_id', $request->user()->id)
             ->find($id);
 
-        if (!$order) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Order not found',
-            ], 404);
+        if (! $order) {
+            return $this->sendError('Order not found', 404);
         }
 
-        return response()->json([
-            'status' => 'success',
-            'data'   => new OrderResource($order),
-        ]);
+        return $this->sendResponse(new OrderResource($order), 'Order fetched successfully');
     }
 
     /**
@@ -75,51 +66,48 @@ class OrderController extends Controller
     {
         $validated = $request->validate([
             'shipping_address' => 'required|string|max:500',
-            'shipping_fee'     => 'nullable|numeric|min:0',
-            'notes'            => 'nullable|string|max:255',
+            'shipping_fee' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:255',
         ]);
 
         $cart = Cart::with('items.product')
             ->where('user_id', $request->user()->id)
             ->first();
 
-        if (!$cart || $cart->items->isEmpty()) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Cart is empty',
-            ], 422);
+        if (! $cart || $cart->items->isEmpty()) {
+            return $this->sendError('Cart is empty', 422);
         }
 
-        $subtotal    = 0;
+        $subtotal = 0;
         $shippingFee = $validated['shipping_fee'] ?? 12000;
-        $orderItems  = [];
+        $orderItems = [];
 
         foreach ($cart->items as $item) {
-            $unitPrice  = $item->product->price;
-            $lineTotal  = $unitPrice * $item->quantity;
-            $subtotal  += $lineTotal;
+            $unitPrice = $item->product->price;
+            $lineTotal = $unitPrice * $item->quantity;
+            $subtotal += $lineTotal;
 
             $orderItems[] = [
-                'product_id'    => $item->product_id,
-                'product_name'  => $item->product->name,
+                'product_id' => $item->product_id,
+                'product_name' => $item->product->name,
                 'product_image' => $item->product->image_url,
-                'quantity'      => $item->quantity,
-                'unit_price'    => $unitPrice,
-                'subtotal'      => $lineTotal,
+                'quantity' => $item->quantity,
+                'unit_price' => $unitPrice,
+                'subtotal' => $lineTotal,
             ];
         }
 
         $totalAmount = $subtotal + $shippingFee;
 
         $order = Order::create([
-            'user_id'          => $request->user()->id,
-            'order_number'     => 'ORD-' . strtoupper(Str::random(8)) . '-' . now()->format('YmdHis'),
-            'status'           => Order::STATUS_PENDING_PAYMENT,
-            'subtotal'         => $subtotal,
-            'shipping_fee'     => $shippingFee,
-            'total_amount'     => $totalAmount,
+            'user_id' => $request->user()->id,
+            'order_number' => 'ORD-'.strtoupper(Str::random(8)).'-'.now()->format('YmdHis'),
+            'status' => Order::STATUS_PENDING_PAYMENT,
+            'subtotal' => $subtotal,
+            'shipping_fee' => $shippingFee,
+            'total_amount' => $totalAmount,
             'shipping_address' => $validated['shipping_address'],
-            'notes'            => $validated['notes'] ?? null,
+            'notes' => $validated['notes'] ?? null,
         ]);
 
         $order->items()->createMany($orderItems);
@@ -129,11 +117,7 @@ class OrderController extends Controller
 
         $order->load(['items', 'payment']);
 
-        return response()->json([
-            'status'  => 'success',
-            'message' => 'Order created successfully',
-            'data'    => new OrderResource($order),
-        ], 201);
+        return $this->sendResponse(new OrderResource($order), 'Order created successfully', 201);
     }
 
     /**
@@ -143,31 +127,22 @@ class OrderController extends Controller
     {
         $order = Order::where('user_id', $request->user()->id)->find($id);
 
-        if (!$order) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Order not found',
-            ], 404);
+        if (! $order) {
+            return $this->sendError('Order not found', 404);
         }
 
-        if (!in_array($order->status, [Order::STATUS_PENDING_PAYMENT, Order::STATUS_DIKEMAS])) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Order cannot be cancelled at this stage',
-            ], 422);
+        if (! in_array($order->status, [Order::STATUS_PENDING_PAYMENT, Order::STATUS_DIKEMAS])) {
+            return $this->sendError('Order cannot be cancelled at this stage', 422);
         }
 
         $order->update([
-            'status'       => Order::STATUS_DIBATALKAN,
+            'status' => Order::STATUS_DIBATALKAN,
             'cancelled_at' => now(),
         ]);
 
-        return response()->json([
-            'status'  => 'success',
-            'message' => 'Order cancelled successfully',
-            'data'    => new OrderResource($order->fresh()),
-        ]);
+        return $this->sendResponse(new OrderResource($order->fresh()), 'Order cancelled successfully');
     }
+
     /**
      * Mark order as completed (Pesanan Diterima).
      */
@@ -175,22 +150,15 @@ class OrderController extends Controller
     {
         $order = Order::where('user_id', $request->user()->id)->find($id);
 
-        if (!$order) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Order not found',
-            ], 404);
+        if (! $order) {
+            return $this->sendError('Order not found', 404);
         }
 
         $order->update([
-            'status'       => Order::STATUS_SELESAI,
+            'status' => Order::STATUS_SELESAI,
             'completed_at' => now(),
         ]);
 
-        return response()->json([
-            'status'  => 'success',
-            'message' => 'Pesanan berhasil diselesaikan.',
-            'data'    => new OrderResource($order->fresh()),
-        ]);
+        return $this->sendResponse(new OrderResource($order->fresh()), 'Pesanan berhasil diselesaikan.');
     }
 }
