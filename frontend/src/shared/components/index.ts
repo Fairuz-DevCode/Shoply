@@ -5,7 +5,7 @@ export { Button } from './Button';
 export type { ButtonProps, ButtonVariant } from './Button';
 
 export { InputField } from './InputField';
-export type { InputFieldProps } from './InputField';
+export type { InputFieldProps, InputFieldRef } from './InputField';
 
 export { EmptyState } from './EmptyState';
 export type { EmptyStateProps } from './EmptyState';

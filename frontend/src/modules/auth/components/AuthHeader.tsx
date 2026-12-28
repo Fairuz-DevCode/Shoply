@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SPACING, BORDER_RADIUS } from '../../../shared/theme/colors';
+import { COLORS, SPACING, TYPOGRAPHY } from '../../../shared/theme/colors';
 
 interface AuthHeaderProps {
   title: string;
@@ -11,11 +11,13 @@ interface AuthHeaderProps {
 export const AuthHeader: React.FC<AuthHeaderProps> = ({ title, subtitle }) => {
   return (
     <View style={styles.container}>
-      <View style={styles.logoBadge}>
+      <View style={styles.logoBadge} accessibilityElementsHidden>
         <Ionicons name="bag-handle" size={36} color={COLORS.primary} />
       </View>
-      <Text style={styles.brandTitle}>LuxeCart</Text>
-      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.brandTitle}>Shoply</Text>
+      <Text style={styles.title} accessibilityRole="header">
+        {title}
+      </Text>
       <Text style={styles.subtitle}>{subtitle}</Text>
     </View>
   );
@@ -42,24 +44,21 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   brandTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...TYPOGRAPHY.subtitle,
     color: COLORS.primary,
-    letterSpacing: 2,
+    letterSpacing: 1.5,
     textTransform: 'uppercase',
     marginBottom: SPACING.xs,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '700',
+    ...TYPOGRAPHY.heading,
     color: COLORS.textPrimary,
     marginBottom: SPACING.xs,
   },
   subtitle: {
-    fontSize: 14,
+    ...TYPOGRAPHY.bodySmall,
     color: COLORS.textSecondary,
     textAlign: 'center',
     paddingHorizontal: SPACING.md,
-    lineHeight: 20,
   },
 });
