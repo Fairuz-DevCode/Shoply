@@ -6,6 +6,11 @@ export interface User {
   role?: string;
 }
 
+export interface ProductSpecItem {
+  label: string;
+  value: string;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -18,6 +23,8 @@ export interface Product {
   badge?: string;
   description: string;
   isPopular?: boolean;
+  stock?: number;
+  specs?: Record<string, string> | ProductSpecItem[];
 }
 
 export interface CartItem {
