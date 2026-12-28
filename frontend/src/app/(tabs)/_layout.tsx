@@ -2,10 +2,13 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useCart } from '../../shared/context/CartContext';
+import { useAuth } from '../../shared/context/AuthContext';
 import { COLORS } from '../../shared/theme/colors';
 
 export default function TabsLayout() {
+  const { user } = useAuth();
+  const isAdmin = user?.role?.toLowerCase() === 'admin';
+
   return (
     <Tabs
       screenOptions={({ route }) => ({
@@ -14,37 +17,70 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: '#757575',
         tabBarStyle: styles.tabBar,
         tabBarLabelStyle: styles.labelStyle,
-        tabBarIcon: ({ focused, color, size }) => {
+        tabBarIcon: ({ focused, color }) => {
           let iconName: keyof typeof Ionicons.glyphMap = 'home';
 
           if (route.name === 'index') {
-            iconName = focused ? 'home' : 'home-outline';
+            iconName = isAdmin
+              ? focused
+                ? 'stats-chart'
+                : 'stats-chart-outline'
+              : focused
+                ? 'home'
+                : 'home-outline';
           } else if (route.name === 'catalog') {
-            iconName = focused ? 'grid' : 'grid-outline';
+            iconName = isAdmin
+              ? focused
+                ? 'cube'
+                : 'cube-outline'
+              : focused
+                ? 'grid'
+                : 'grid-outline';
+          } else if (route.name === 'admin-orders') {
+            iconName = focused ? 'receipt' : 'receipt-outline';
           } else if (route.name === 'profile') {
-            iconName = focused ? 'person' : 'person-outline';
+            iconName = isAdmin
+              ? focused
+                ? 'shield-checkmark'
+                : 'shield-checkmark-outline'
+              : focused
+                ? 'person'
+                : 'person-outline';
           }
 
-          return <Ionicons name={iconName} size={22} color={typeof color === 'string' ? color : undefined} />;
+          return (
+            <Ionicons
+              name={iconName}
+              size={22}
+              color={typeof color === 'string' ? color : undefined}
+            />
+          );
         },
       })}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Beranda',
+          title: isAdmin ? 'Dashboard' : 'Beranda',
         }}
       />
       <Tabs.Screen
         name="catalog"
         options={{
-          title: 'Katalog',
+          title: isAdmin ? 'Produk' : 'Katalog',
+        }}
+      />
+      <Tabs.Screen
+        name="admin-orders"
+        options={{
+          title: 'Pesanan',
+          href: isAdmin ? '/(tabs)/admin-orders' : null,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Saya',
+          title: isAdmin ? 'Admin' : 'Saya',
         }}
       />
     </Tabs>

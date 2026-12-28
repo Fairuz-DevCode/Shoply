@@ -41,9 +41,13 @@ import {
 
 interface OrdersScreenProps {
   initialTab?: string;
+  hideBack?: boolean;
 }
 
-export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Semua' }) => {
+export const OrdersScreen: React.FC<OrdersScreenProps> = ({
+  initialTab = 'Semua',
+  hideBack = false,
+}) => {
   const router = useRouter();
   const { user, token } = useAuth();
   const { addToCart } = useCart();
@@ -411,7 +415,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Semua'
       <StatusBar style="light" />
       <AppHeader
         title={isAdmin ? 'Kelola Pesanan' : 'Pesanan Saya'}
-        onBack={() => router.back()}
+        onBack={hideBack ? undefined : () => router.back()}
         backAccessibilityLabel="Kembali ke halaman sebelumnya"
       />
       <View style={styles.bodyContainer}>
