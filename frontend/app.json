@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "testing-app",
-    "slug": "testing-app",
+    "name": "Shoply",
+    "slug": "shoply",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "testingapp",
+    "scheme": "shoply",
     "userInterfaceStyle": "automatic",
     "android": {
       "adaptiveIcon": {
