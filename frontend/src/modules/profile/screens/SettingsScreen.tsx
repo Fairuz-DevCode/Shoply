@@ -5,9 +5,9 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
-  StatusBar,
   StyleSheet,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -61,7 +61,7 @@ export const SettingsScreen = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
+      <StatusBar style="light" />
 
       {/* Header */}
       <View style={styles.header}>

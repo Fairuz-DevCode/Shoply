@@ -7,10 +7,10 @@ import {
   Image,
   FlatList,
   Alert,
-  StatusBar,
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -355,7 +355,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ initialTab = 'Dikema
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
+      <StatusBar style="light" />
 
       {/* Top Header */}
       <View style={styles.header}>

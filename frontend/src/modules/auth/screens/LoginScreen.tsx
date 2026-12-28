@@ -10,8 +10,8 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
-  StatusBar,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -69,7 +69,7 @@ export const LoginScreen = () => {
 
   return (
     <View style={styles.screen}>
-      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
+      <StatusBar style="light" />
 
       {/* Decorative Brand Header */}
       <SafeAreaView edges={['top']} style={styles.topBanner}>
@@ -83,14 +83,6 @@ export const LoginScreen = () => {
               <Text style={styles.brandSubtitle}>Belanja Mudah, Hemat & Terpercaya</Text>
             </View>
           </View>
-
-          <TouchableOpacity
-            style={styles.skipBtn}
-            activeOpacity={0.8}
-            onPress={() => router.push('/(tabs)')}
-          >
-            <Text style={styles.skipBtnText}>Lewati</Text>
-          </TouchableOpacity>
         </View>
       </SafeAreaView>
 
@@ -506,8 +498,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 'auto',
-    paddingTop: 10,
+    marginTop: 20,
+    paddingTop: 8,
+    paddingBottom: 30,
   },
   registerPrompt: {
     fontSize: 13,
