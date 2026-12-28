@@ -5,9 +5,36 @@ namespace App\Features\Product;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ProductController extends Controller
 {
+    /**
+     * Display a listing of unique product categories with counts.
+     */
+    public function categories(): JsonResponse
+    {
+        $categories = Product::query()
+            ->select('category', DB::raw('COUNT(*) as products_count'))
+            ->groupBy('category')
+            ->orderBy('category')
+            ->get()
+            ->map(fn ($row) => [
+                'name' => $row->category,
+                'slug' => Str::slug($row->category),
+                'products_count' => (int) $row->products_count,
+            ])
+            ->values();
+
+        return $this->sendResponse(
+            $categories,
+            'Categories fetched successfully',
+            200,
+            ['total' => $categories->count()]
+        );
+    }
+
     /**
      * Display a listing of the products.
      */
@@ -47,6 +74,7 @@ class ProductController extends Controller
             case 'rating':
                 $query->orderBy('rating', 'desc');
                 break;
+            case 'latest':
             case 'newest':
             default:
                 $query->latest();
@@ -113,6 +141,8 @@ class ProductController extends Controller
             'badge' => 'nullable|string|max:100',
             'description' => 'nullable|string',
             'is_popular' => 'nullable|boolean',
+            'stock' => 'nullable|integer|min:0',
+            'specs' => 'nullable|array',
         ]);
 
         $product = Product::create($validated);
@@ -142,6 +172,8 @@ class ProductController extends Controller
             'badge' => 'nullable|string|max:100',
             'description' => 'nullable|string',
             'is_popular' => 'nullable|boolean',
+            'stock' => 'nullable|integer|min:0',
+            'specs' => 'nullable|array',
         ]);
 
         $product->update($validated);

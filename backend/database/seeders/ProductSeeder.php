@@ -25,6 +25,13 @@ class ProductSeeder extends Seeder
                 'badge' => '150KG KAPASITAS BEBAN',
                 'description' => 'Kursi lipat camping portable super kokoh beban max 150kg dengan rangka baja tebal dan kain oxford berkualitas tinggi, mudah dilipat untuk bersantai di alam terbuka.',
                 'is_popular' => true,
+                'stock' => 45,
+                'specs' => [
+                    'brand' => 'Paus Biru Outdoor',
+                    'material' => 'Rangka Baja + Kain Oxford 600D',
+                    'max_load' => '150 kg',
+                    'weight' => '1.8 kg',
+                ],
             ],
             [
                 'id' => 2,
@@ -38,6 +45,13 @@ class ProductSeeder extends Seeder
                 'badge' => 'SUPER BRAND DAY',
                 'description' => 'Jam tangan pintar layar sentuh HD AMOLED jernih, tahan air, dilengkapi sensor detak jantung 24/7 dan pelacak aktivitas olahraga lengkap.',
                 'is_popular' => true,
+                'stock' => 30,
+                'specs' => [
+                    'display' => '1.43" HD AMOLED',
+                    'water_resistance' => 'IP68',
+                    'battery_life' => '7 Hari',
+                    'connectivity' => 'Bluetooth 5.3',
+                ],
             ],
             [
                 'id' => 3,
@@ -51,6 +65,13 @@ class ProductSeeder extends Seeder
                 'badge' => 'MALL ORI',
                 'description' => 'Headphone nirkabel Bluetooth premium dengan isolasi suara aktif (ANC), bass mendalam, bantalan telinga lembut, dan daya tahan baterai hingga 30 jam.',
                 'is_popular' => true,
+                'stock' => 25,
+                'specs' => [
+                    'driver' => '40mm Dynamic',
+                    'noise_cancelling' => 'Active Noise Cancelling (ANC)',
+                    'battery_life' => '30 Jam',
+                    'charging' => 'USB-C Fast Charging',
+                ],
             ],
             [
                 'id' => 4,
@@ -64,6 +85,13 @@ class ProductSeeder extends Seeder
                 'badge' => 'BESTSELLER',
                 'description' => 'Tenda dome camping otomatis anti air berlapis ganda kapasitas 4 orang, ventilasi sejuk, dan pasang instan hanya dalam 3 menit.',
                 'is_popular' => false,
+                'stock' => 18,
+                'specs' => [
+                    'capacity' => '4 Orang',
+                    'waterproof_rating' => 'PU 3000mm',
+                    'frame' => 'Fiberglass 8.5mm',
+                    'weight' => '3.2 kg',
+                ],
             ],
             [
                 'id' => 5,
@@ -77,6 +105,12 @@ class ProductSeeder extends Seeder
                 'badge' => 'DISKON 45%',
                 'description' => 'Jaket gunung outdoor windproof dan tahan air hujan gerimis, desain maskulin tactical, tudung kepala dapat disesuaikan, dan sirkulasi udara optimal.',
                 'is_popular' => false,
+                'stock' => 40,
+                'specs' => [
+                    'material' => 'Taslan Balon Waterproof',
+                    'sizes' => 'M, L, XL, XXL',
+                    'feature' => 'Windproof & Breathable',
+                ],
             ],
             [
                 'id' => 6,
@@ -90,6 +124,12 @@ class ProductSeeder extends Seeder
                 'badge' => 'HOT ITEM',
                 'description' => 'Sepatu lari sol karet fleksibel peredam kejut dengan rajutan upper breathable agar kaki tetap sejuk saat berolahraga dan bepergian harian.',
                 'is_popular' => true,
+                'stock' => 35,
+                'specs' => [
+                    'upper' => 'Engineered Mesh Breathable',
+                    'outsole' => 'EVA + Rubber Anti-Slip',
+                    'sizes' => '39 - 44 EU',
+                ],
             ],
             [
                 'id' => 7,
@@ -103,6 +143,12 @@ class ProductSeeder extends Seeder
                 'badge' => 'KAPASITAS BESAR',
                 'description' => 'Tas ransel carrier gunung 45 liter multifungsi dengan sistem bantalan punggung ergonomis, tali dada pengunci, dan bahan cordura tahan gesekan.',
                 'is_popular' => true,
+                'stock' => 22,
+                'specs' => [
+                    'capacity' => '45 Liter',
+                    'material' => 'Cordura 1000D Water-Repellent',
+                    'weight' => '1.3 kg',
+                ],
             ],
             [
                 'id' => 8,
@@ -116,6 +162,12 @@ class ProductSeeder extends Seeder
                 'badge' => 'GARANSI RESMI',
                 'description' => 'Kamera polaroid analog cetak instan warna retro klasik dengan flash otomatis dan lensa fokus presisi untuk kenangan foto tak terlupakan.',
                 'is_popular' => true,
+                'stock' => 12,
+                'specs' => [
+                    'film_type' => 'Instant Mini Film',
+                    'flash' => 'Auto Flash Built-in',
+                    'warranty' => '1 Tahun Resmi',
+                ],
             ],
             [
                 'id' => 9,
@@ -129,6 +181,12 @@ class ProductSeeder extends Seeder
                 'badge' => 'ANTI SILAU',
                 'description' => 'Kacamata hitam anti silau dengan lensa polarized UV400 pelindung mata dari terik matahari pantai dan kenyamanan berkendara siang hari.',
                 'is_popular' => false,
+                'stock' => 60,
+                'specs' => [
+                    'lens' => 'TAC Polarized UV400',
+                    'frame' => 'TR90 Lightweight',
+                    'gender' => 'Unisex',
+                ],
             ],
             [
                 'id' => 10,
@@ -142,6 +200,12 @@ class ProductSeeder extends Seeder
                 'badge' => 'TAHAN 24 JAM',
                 'description' => 'Tumbler termos travel stainless steel food grade 304 berdinding ganda, menjaga suhu dingin es hingga 24 jam dan air panas hingga 12 jam.',
                 'is_popular' => true,
+                'stock' => 50,
+                'specs' => [
+                    'capacity' => '1000 ml',
+                    'material' => 'Stainless Steel 304 Food Grade',
+                    'insulation' => 'Double Wall Vacuum (24h Cold / 12h Hot)',
+                ],
             ],
         ];
 

@@ -20,6 +20,8 @@ class Product extends Model
         'badge',
         'description',
         'is_popular',
+        'stock',
+        'specs',
     ];
 
     protected $casts = [
@@ -28,5 +30,7 @@ class Product extends Model
         'rating' => 'float',
         'reviews_count' => 'integer',
         'is_popular' => 'boolean',
+        'stock' => 'integer',
+        'specs' => 'array',
     ];
 }

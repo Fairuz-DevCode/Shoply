@@ -26,7 +26,8 @@ Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
 });
 
-// ─── Products (Public) ────────────────────────────────────────────────────────
+// ─── Products & Categories (Public) ──────────────────────────────────────────
+Route::get('/categories', [ProductController::class, 'categories']);
 Route::prefix('products')->group(function () {
     Route::get('/', [ProductController::class, 'index']);
     Route::get('/{id}', [ProductController::class, 'show']);
