@@ -66,6 +66,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/{id}', [OrderController::class, 'show']);
         Route::post('/{id}/cancel', [OrderController::class, 'cancel']);
         Route::post('/{id}/complete', [OrderController::class, 'complete']);
+        Route::middleware('admin')->post('/{id}/ship', [OrderController::class, 'ship']);
     });
 
     // Payments

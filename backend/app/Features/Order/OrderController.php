@@ -232,4 +232,35 @@ class OrderController extends Controller
 
         return $this->sendResponse(new OrderResource($order->fresh(['items', 'payment'])), 'Pesanan berhasil diselesaikan.');
     }
+
+    /**
+     * Mark order as shipped (Admin only).
+     */
+    public function ship(int $id): JsonResponse
+    {
+        $result = DB::transaction(function () use ($id) {
+            $order = Order::lockForUpdate()->find($id);
+
+            if (! $order) {
+                return ['error' => 'Order not found', 'code' => 404];
+            }
+
+            if ($order->status !== Order::STATUS_DIKEMAS) {
+                return ['error' => 'Only packed orders (dikemas) can be shipped', 'code' => 422];
+            }
+
+            $order->update([
+                'status' => Order::STATUS_DIKIRIM,
+                'shipped_at' => now(),
+            ]);
+
+            return ['order' => $order->fresh(['items', 'payment'])];
+        });
+
+        if (isset($result['error'])) {
+            return $this->sendError($result['error'], $result['code']);
+        }
+
+        return $this->sendResponse(new OrderResource($result['order']), 'Order shipped successfully');
+    }
 }

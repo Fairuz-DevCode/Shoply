@@ -6,6 +6,7 @@ use App\Features\Order\Order;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PaymentController extends Controller
@@ -13,8 +14,7 @@ class PaymentController extends Controller
     /**
      * Process payment for an order.
      *
-     * BUG FIX: After successful payment, order status transitions to 'dikirim' (not 'dikemas').
-     * Flow: pending_payment -> [pay] -> dikirim -> selesai
+     * Flow: pending_payment -> [pay] -> dikemas -> [ship] -> dikirim -> [complete] -> selesai
      */
     public function pay(Request $request, int $orderId): JsonResponse
     {
@@ -23,46 +23,55 @@ class PaymentController extends Controller
             'notes' => 'nullable|string|max:255',
         ]);
 
-        $order = Order::with('payment')
-            ->where('user_id', $request->user()->id)
-            ->find($orderId);
+        $userId = $request->user()->id;
 
-        if (! $order) {
-            return $this->sendError('Order not found', 404);
+        $result = DB::transaction(function () use ($userId, $orderId, $validated) {
+            $order = Order::with('payment')
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->find($orderId);
+
+            if (! $order) {
+                return ['error' => 'Order not found', 'code' => 404];
+            }
+
+            if ($order->status !== Order::STATUS_PENDING_PAYMENT) {
+                return ['error' => 'Order is not in pending payment state', 'code' => 422];
+            }
+
+            if ($order->payment && $order->payment->payment_status === Payment::STATUS_PAID) {
+                return ['error' => 'Order already paid', 'code' => 422];
+            }
+
+            $paidAt = now();
+
+            $payment = Payment::create([
+                'order_id' => $order->id,
+                'user_id' => $userId,
+                'payment_method' => $validated['payment_method'],
+                'payment_status' => Payment::STATUS_PAID,
+                'amount' => $order->total_amount,
+                'transaction_id' => 'TXN-'.strtoupper(Str::random(12)),
+                'notes' => $validated['notes'] ?? null,
+                'paid_at' => $paidAt,
+            ]);
+
+            $order->update([
+                'status' => Order::STATUS_DIKEMAS,
+                'paid_at' => $paidAt,
+            ]);
+
+            $order->load(['items', 'payment']);
+
+            return ['order' => $order, 'payment' => $payment];
+        });
+
+        if (isset($result['error'])) {
+            return $this->sendError($result['error'], $result['code']);
         }
 
-        if ($order->status !== Order::STATUS_PENDING_PAYMENT) {
-            return $this->sendError('Order is not in pending payment state', 422);
-        }
-
-        if ($order->payment && $order->payment->payment_status === Payment::STATUS_PAID) {
-            return $this->sendError('Order already paid', 409);
-        }
-
-        $paidAt = now();
-
-        // Create payment record
-        $payment = Payment::create([
-            'order_id' => $order->id,
-            'user_id' => $request->user()->id,
-            'payment_method' => $validated['payment_method'],
-            'payment_status' => Payment::STATUS_PAID,
-            'amount' => $order->total_amount,
-            'transaction_id' => 'TXN-'.strtoupper(Str::random(12)),
-            'notes' => $validated['notes'] ?? null,
-            'paid_at' => $paidAt,
-        ]);
-
-        // BUG FIX: After payment, move order directly to 'dikirim' (shipped) status
-        // Previously: payment -> dikemas (wrong)
-        // Correct flow: payment -> dikirim
-        $order->update([
-            'status' => Order::STATUS_DIKEMAS,
-            'paid_at' => $paidAt,
-            'shipped_at' => $paidAt,
-        ]);
-
-        $order->load(['items', 'payment']);
+        $order = $result['order'];
+        $payment = $result['payment'];
 
         return $this->sendResponse([
             'order' => [
@@ -71,6 +80,8 @@ class PaymentController extends Controller
                 'status' => $order->status,
                 'status_label' => $order->status_label,
                 'total_amount' => $order->total_amount,
+                'paid_at' => $order->paid_at?->toIso8601String(),
+                'shipped_at' => $order->shipped_at?->toIso8601String(),
             ],
             'payment' => new PaymentResource($payment),
         ], 'Payment successful. Pembayaran berhasil. Pesanan Anda sedang dikemas.');
