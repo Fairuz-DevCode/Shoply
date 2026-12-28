@@ -275,6 +275,9 @@ const styles = StyleSheet.create({
   listContent: {
     padding: SPACING.md,
     paddingBottom: SPACING.xl,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
   },
   cartCard: {
     backgroundColor: COLORS.surface,
@@ -392,6 +395,9 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
   },
   totalRow: {
     flexDirection: 'row',

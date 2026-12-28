@@ -21,9 +21,11 @@ import { EmptyState } from '../../../shared/components';
 import { apiFetch } from '../../../shared/services/api';
 import { Product } from '../../../types';
 import { COLORS, SPACING, TOUCH_TARGET, TYPOGRAPHY } from '../../../shared/theme/colors';
+import { useResponsiveLayout } from '../../../shared/hooks/useResponsiveLayout';
 
 export const HomeScreen = () => {
   const router = useRouter();
+  const { numColumns, maxContentWidth } = useResponsiveLayout();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS);
@@ -136,12 +138,16 @@ export const HomeScreen = () => {
         </View>
       ) : (
         <FlatList
+          key={`home-grid-${numColumns}`}
           data={filteredProducts}
           keyExtractor={(item) => item.id.toString()}
-          numColumns={2}
+          numColumns={numColumns}
           columnWrapperStyle={styles.columnWrapper}
           ListHeaderComponent={renderHeader}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { maxWidth: maxContentWidth, width: '100%', alignSelf: 'center' },
+          ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl

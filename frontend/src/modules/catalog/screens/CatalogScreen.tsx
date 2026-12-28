@@ -28,6 +28,7 @@ import {
   TOUCH_TARGET,
   TYPOGRAPHY,
 } from '../../../shared/theme/colors';
+import { useResponsiveLayout } from '../../../shared/hooks/useResponsiveLayout';
 
 type SortOptionKey = 'newest' | 'price_asc' | 'price_desc' | 'rating';
 
@@ -41,6 +42,7 @@ const SORT_OPTIONS: Array<{ key: SortOptionKey; label: string }> = [
 export const CatalogScreen = () => {
   const router = useRouter();
   const { totalItemsCount } = useCart();
+  const { numColumns, maxContentWidth } = useResponsiveLayout();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -225,11 +227,15 @@ export const CatalogScreen = () => {
         </View>
       ) : (
         <FlatList
+          key={`catalog-grid-${numColumns}`}
           data={displayedProducts}
           keyExtractor={(item) => String(item.id)}
-          numColumns={2}
+          numColumns={numColumns}
           columnWrapperStyle={styles.columnWrapper}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { maxWidth: maxContentWidth, width: '100%', alignSelf: 'center' },
+          ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
