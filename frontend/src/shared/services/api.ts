@@ -8,14 +8,27 @@ import { Platform } from 'react-native';
  * 3. Fallback: IP lokal / default
  */
 export const getApiBaseUrl = (): string => {
+  // 1. Prioritaskan environment variable (Vercel / production / custom .env)
+  const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (envUrl) {
+    return envUrl.replace(/\/+$/, '');
+  }
+
+  // 2. Saat development via Expo Go / Physical Device: otomatis mendeteksi IP host Metro Bundler
   const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest?.debuggerHost;
   if (hostUri) {
     const host = hostUri.split(':')[0];
     return `http://${host}:8000/api`;
   }
 
+  // 3. Saat menggunakan Android Emulator
   if (Platform.OS === 'android') {
     return 'http://10.0.2.2:8000/api';
+  }
+
+  // 4. Fallback web/iOS lokal
+  if (Platform.OS === 'web') {
+    return 'http://localhost:8000/api';
   }
 
   return 'http://192.168.100.10:8000/api';
